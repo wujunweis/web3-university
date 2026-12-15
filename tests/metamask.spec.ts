@@ -77,7 +77,7 @@ async function startLogin(page: Page, baseURL: string | undefined, scenario: 'au
     await header.getByRole('button', { name: /^0x/ }).click()
     const wallet = page.getByRole('dialog', { name: 'Your wallet' })
     await expect(wallet.getByText(account.address, { exact: true })).toBeVisible()
-    await expect(wallet.getByText('5 YD', { exact: true })).toBeVisible()
+    await expect(wallet.getByText('5 WJW', { exact: true })).toBeVisible()
     await expect(wallet.getByText('100 USDC', { exact: true })).toBeVisible()
     await expect(wallet.getByText('1.00000 ETH', { exact: true })).toBeVisible()
     expect(await (await page.request.get('/api/me')).json()).toEqual({ address: account.address })

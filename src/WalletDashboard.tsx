@@ -4,7 +4,7 @@ import { usePublicClient, useTransactionReceipt } from 'wagmi'
 import { erc721Abi, formatUnits, isAddressEqual, parseAbi, parseUnits, zeroAddress, type Address, type Hex } from 'viem'
 import {
   ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Check, ChevronRight, Coins, Copy, Eye,
-  EyeOff, Gem, ReceiptText, Shield, Wallet, X, Zap,
+  EyeOff, Gem, ReceiptText, Shield, Wallet, X,
 } from 'lucide-react'
 import { WJW_PER_USDC_UNIT, type Addresses, type useWallet } from './wallet'
 import { short } from './Catalog'
@@ -13,7 +13,6 @@ import './wallet-dashboard.css'
 type Props = {
   wallet: ReturnType<typeof useWallet>
   addresses?: Addresses
-  swap: () => void
   issue: () => void
   connect: () => void
   busy: boolean
@@ -25,7 +24,6 @@ const events = parseAbi([
   'event Published(uint256 indexed id, address indexed instructor, uint256 price, bytes32 metadataHash)',
   'event Purchased(uint256 indexed id, address indexed learner, address indexed instructor, uint256 price)',
   'event Completed(uint256 indexed id, address indexed learner, uint256 tokenId)',
-  'event Swapped(address indexed trader, bool buyingYD, uint256 usdcAmount, uint256 ydAmount)',
   'event WJWMinted(address indexed account, uint256 usdcAmount, uint256 wjwAmount)',
   'event WJWRedeemed(address indexed account, uint256 usdcAmount, uint256 wjwAmount)',
   'event WJWPayment(uint256 indexed id, address indexed learner, address indexed instructor, uint256 usdcAmount, uint256 wjwAmount)',
@@ -41,22 +39,20 @@ type Activity = {
   courseToken?: bigint
   instructor?: Address
   tuition?: { usdc: bigint; wjw: bigint }
-  yd: bigint
   wjw: bigint
   usdc: bigint
 }
 
-// A single swap moves two tokens. The university events describe why the tokens moved.
+// Only ERC-20 transfers change balances. University events describe the same transaction.
 async function readActivity(client: NonNullable<ReturnType<typeof usePublicClient>>, contracts: Addresses, account: Address) {
-  const address = [contracts.yd, contracts.usdc, contracts.university, contracts.pool]
-  if (contracts.wjw) address.push(contracts.wjw)
+  const address = [contracts.wjw, contracts.usdc, contracts.university]
   // ERC-721 and ERC-20 Transfer events share a signature but index different fields.
   const [logs, courseMints] = await Promise.all([
     client.getLogs({ address, events, fromBlock: 0n, toBlock: 'latest', strict: true }),
-    contracts.courseToken ? client.getContractEvents({
+    client.getContractEvents({
       address: contracts.courseToken, abi: erc721Abi, eventName: 'Transfer', strict: true,
       args: { from: zeroAddress, to: account }, fromBlock: 0n, toBlock: 'latest',
-    }) : [],
+    }),
   ])
   const minted = new Map(courseMints.map(log => [log.transactionHash, log.args.tokenId]))
   const transactions = new Map<Hex, Activity>()
@@ -65,24 +61,19 @@ async function readActivity(client: NonNullable<ReturnType<typeof usePublicClien
     const hash = log.transactionHash
     const item: Activity = transactions.get(hash) ?? {
       hash, block: log.blockNumber, time: Number(log.blockTimestamp ?? 0n) * 1000,
-      title: 'Token transfer', yd: 0n, wjw: 0n, usdc: 0n,
+      title: 'Token transfer', wjw: 0n, usdc: 0n,
     }
     switch (log.eventName) {
       case 'Transfer': {
         const { from, to, value } = log.args
         if (!mine(from) && !mine(to)) continue
-        const token = isAddressEqual(log.address, contracts.yd) ? 'yd'
-          : isAddressEqual(log.address, contracts.usdc) ? 'usdc' : 'wjw'
+        const token = isAddressEqual(log.address, contracts.usdc) ? 'usdc' : 'wjw'
         item[token] += (mine(to) ? value : 0n) - (mine(from) ? value : 0n)
         break
       }
       case 'StarterGranted':
         if (!mine(log.args.learner)) continue
         item.title = 'Starter grant'
-        break
-      case 'Swapped':
-        if (!mine(log.args.trader)) continue
-        item.title = log.args.buyingYD ? 'USDC to YD' : 'YD to USDC'
         break
       case 'WJWMinted':
       case 'WJWRedeemed':
@@ -92,7 +83,7 @@ async function readActivity(client: NonNullable<ReturnType<typeof usePublicClien
       case 'Published':
         if (!mine(log.args.instructor)) continue
         item.courseToken = minted.get(hash)
-        item.title = item.courseToken ? 'Course minted' : item.yd > 0n ? 'Publishing reward' : 'Course published'
+        item.title = item.courseToken ? 'Course minted' : 'Course published'
         item.course = log.args.id
         break
       case 'WJWPayment':
@@ -126,12 +117,12 @@ async function readActivity(client: NonNullable<ReturnType<typeof usePublicClien
 }
 
 const assets = {
-  yd: { symbol: 'YD', title: 'YD Wallet', use: 'Tuition and rewards', icon: Zap },
-  wjw: { symbol: 'WJW', title: 'WJW Wallet', use: 'Course tuition', icon: Coins },
+  wjw: { symbol: 'WJW', title: 'WJW Wallet', use: 'Tuition and rewards', icon: Coins },
   usdc: { symbol: 'USDC', title: 'Test USDC', use: 'Token exchange', icon: Shield },
   eth: { symbol: 'ETH', title: 'Test Ether', use: 'Network fees', icon: Gem },
 }
 type Asset = keyof typeof assets
+const tokens: Asset[] = ['wjw', 'usdc', 'eth']
 const periods = { '24h': 1, '7d': 7, '30d': 30 }
 const date = new Intl.DateTimeFormat('en-US', {
   month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit',
@@ -139,8 +130,7 @@ const date = new Intl.DateTimeFormat('en-US', {
 const amount = (text: string) => Number(text).toLocaleString('en-US', { maximumFractionDigits: 6 })
 const signed = (n: bigint, decimals: number) => (n > 0n ? '+' : '') + formatUnits(n, decimals)
 
-// Both classroom tokens use 18 decimals and the same fixed rate of 10 per USDC.
-const value = (yd: bigint, wjw: bigint, usdc: bigint) => yd + wjw + usdc * WJW_PER_USDC_UNIT
+const value = (wjw: bigint, usdc: bigint) => wjw + usdc * WJW_PER_USDC_UNIT
 const equivalent = (total: bigint) => Number(formatUnits(total, 19)).toLocaleString('en-US', {
   minimumFractionDigits: 2, maximumFractionDigits: 6,
 })
@@ -156,7 +146,7 @@ function Trend({ history, total, hidden }: { history: Activity[]; total: bigint;
   const [period, setPeriod] = useState<keyof typeof periods>('7d')
   const since = Date.now() - periods[period] * 86_400_000
   const transactions = history.filter(row => row.time >= since)
-  const changes = transactions.map(row => value(row.yd, row.wjw, row.usdc))
+  const changes = transactions.map(row => value(row.wjw, row.usdc))
   const net = changes.reduce((sum, n) => sum + n, 0n)
   const points = [total - net]
   for (const change of changes) points.push(points.at(-1)! + change)
@@ -201,7 +191,6 @@ function Trend({ history, total, hidden }: { history: Activity[]; total: bigint;
 
 function Changes({ row }: { row: Activity }) {
   return <>
-    {row.yd !== 0n && <strong className={row.yd < 0n ? 'wd-negative' : 'wd-positive'}>{signed(row.yd, 18)} YD</strong>}
     {row.wjw !== 0n && <strong className={row.wjw < 0n ? 'wd-negative' : 'wd-positive'}>{signed(row.wjw, 18)} WJW</strong>}
     {row.usdc !== 0n && <strong className={row.usdc < 0n ? 'wd-negative' : 'wd-positive'}>{signed(row.usdc, 6)} USDC</strong>}
   </>
@@ -264,7 +253,7 @@ function Transactions({ history, hidden }: { history: Activity[]; hidden: boolea
     </div>
     {!rows.length && <p className="wd-message">No token transactions yet.</p>}
     {(all ? rows : rows.slice(0, 4)).map(row => {
-      const credit = row.yd || row.wjw
+      const credit = row.wjw
       const incoming = credit > 0n || (credit === 0n && row.usdc > 0n)
       const Icon = credit && row.usdc && (credit > 0n) !== (row.usdc > 0n)
         ? ArrowLeftRight : incoming ? ArrowDownLeft : credit || row.usdc ? ArrowUpRight : ReceiptText
@@ -282,9 +271,8 @@ function Transactions({ history, hidden }: { history: Activity[]; hidden: boolea
   </section>
 }
 
-export function WalletDashboard({ wallet, addresses, swap, issue, connect, busy }: Props) {
+export function WalletDashboard({ wallet, addresses, issue, connect, busy }: Props) {
   const { address, balances } = wallet
-  const tokens: Asset[] = addresses?.wjw ? ['yd', 'wjw', 'usdc', 'eth'] : ['yd', 'usdc', 'eth']
   const client = usePublicClient()
   const cache = useQueryClient()
   const [hidden, setHidden] = useState<Asset[]>([])
@@ -294,7 +282,7 @@ export function WalletDashboard({ wallet, addresses, swap, issue, connect, busy 
     queryFn: () => readActivity(client!, addresses!, address!),
     retry: false,
   })
-  const total = value(parseUnits(balances.yd, 18), parseUnits(balances.wjw, 18), parseUnits(balances.usdc, 6))
+  const total = value(parseUnits(balances.wjw, 18), parseUnits(balances.usdc, 6))
   const privateView = hidden.length > 0
   const display = (token: Asset) => !address ? '—' : hidden.includes(token) ? '••••' : amount(balances[token])
   return <div className="wallet-dashboard">
@@ -306,21 +294,16 @@ export function WalletDashboard({ wallet, addresses, swap, issue, connect, busy 
       <div className="wd-total">
         <span>Total token value</span>
         <strong>{!address ? '—' : privateView ? '••••' : equivalent(total)} USDC</strong>
-        <span>1 USDC = 10 YD{addresses?.wjw && ' = 10 WJW'} · Gas excluded</span>
+        <span>1 USDC = 10 WJW · Gas excluded</span>
         {address && <Visibility name="all balances" hidden={privateView} toggle={() => setHidden(privateView ? [] : tokens)}/>}
       </div>
     </section>
     <div className="wd-inner">
       <div className="wd-row wd-tools">
         <h2>My Wallets</h2>
-        <div className="wd-actions">
-          {address && addresses?.wjw && <button className="soft" disabled={busy} onClick={issue}>
-            <Coins/>Mint WJW
-          </button>}
-          <button className="primary" disabled={busy} onClick={address ? swap : connect}>
-            {address ? <><ArrowLeftRight/>Swap tokens</> : <><Wallet/>Connect wallet</>}
-          </button>
-        </div>
+        <button className="primary" disabled={busy} onClick={address ? issue : connect}>
+          {address ? <><Coins/>Mint WJW</> : <><Wallet/>Connect wallet</>}
+        </button>
       </div>
       <div className="wd-cards">
         {tokens.map(token => {

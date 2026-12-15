@@ -69,12 +69,9 @@ main.wrap:has(> .wallet-dashboard) {
 .wd-inner h2 {font-size: 19px; letter-spacing: -.035em}
 .wd-tools {margin-bottom: -8px; flex-wrap: wrap}
 .wd-tools h2 {font-size: 23px}
-.wd-tools button {min-height: 38px; padding: 0 15px; font-size: 14px}
-.wd-actions {display: flex; gap: 10px; flex-wrap: wrap}
+.wd-tools button {min-height: 38px; padding: 0 15px; font-size: 14px; white-space: nowrap}
 .wd-cards, .wd-panels {display: grid; gap: 21px; grid-template-columns: repeat(3, minmax(0, 1fr))}
 .wd-panels {grid-template-columns: repeat(2, minmax(0, 1fr))}
-.wd-cards:has(.wd-wjw) {grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px}
-.wd-yd {--wd-start: #356ce4; --wd-end: #1c40b8; --wd-bg: #eaf2ff}
 .wd-wjw {--wd-start: #d35b20; --wd-end: #a6301b; --wd-bg: #ffede1}
 .wd-usdc {--wd-start: #9537e8; --wd-end: #6e0dbc; --wd-bg: #f6eaff}
 .wd-eth {--wd-start: #11aa75; --wd-end: #006b48; --wd-bg: #e2fff1}
@@ -192,14 +189,6 @@ main.wrap:has(> .wallet-dashboard) {
 .wd-message, .wd-signed-out {display: grid; place-content: center; text-align: center; flex: 1}
 .wd-signed-out {justify-items: center; padding-block: 48px; gap: 12px}
 .wd-signed-out > svg {width: 32px; height: 32px; color: var(--brand)}
-@media (min-width: 1051px) {
-  .wd-cards:has(.wd-wjw) .wd-card {padding: 17px}
-  .wd-cards:has(.wd-wjw) .wd-card-top {gap: 8px}
-  .wd-cards:has(.wd-wjw) .wd-card > strong {font-size: 22px}
-}
-@media (min-width: 546px) and (max-width: 1050px) {
-  .wd-cards:has(.wd-wjw) {grid-template-columns: repeat(2, minmax(0, 1fr))}
-}
 @media (max-width: 900px) {
   .wd-cards, .wd-panels {gap: 13px}
   .wd-card {padding: 15px; min-height: 164px}
@@ -222,9 +211,8 @@ main.wrap:has(> .wallet-dashboard) {
   .wd-transaction {gap: 10px; padding: 12px; font-size: 14px}
 }
 @media (max-width: 545px) {
-  .wd-cards, .wd-cards:has(.wd-wjw) {grid-template-columns: minmax(0, 1fr); gap: 9px}
-  .wd-actions:has(button + button) {width: 100%}
-  .wd-actions:has(button + button) button {flex: 1; min-height: 44px; padding: 0 8px; white-space: nowrap}
+  .wd-cards {grid-template-columns: minmax(0, 1fr)}
+  .wd-tools button {min-height: 44px}
   .wd-card {min-height: 124px; padding: 15px 18px}
   .wd-card-top {flex-wrap: nowrap; gap: 10px}
   .wd-card-top > div {order: initial; flex-basis: auto}

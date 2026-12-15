@@ -65,8 +65,8 @@ export function courseData(input, seed = false) {
   if (!Array.isArray(input.lessons) || !input.lessons.length || input.lessons.length > 50) {
     throw new ApiError(400, 'Add between 1 and 50 lessons.')
   }
-  const { currency = 'YD' } = input
-  if (!['YD', 'WJW'].includes(currency)) throw new ApiError(400, 'Choose YD or WJW for the course price.')
+  const { currency = 'WJW' } = input
+  if (currency !== 'WJW') throw new ApiError(400, 'Course prices must be in WJW.')
   const data = {
     title: text(input.title, 'a course title', 120),
     description: text(input.description, 'a description', 2000),
@@ -76,9 +76,8 @@ export function courseData(input, seed = false) {
     price: integer(input.price, 'the price in ' + currency, 1000000),
     cover: coverUrl(input.cover),
     lessons: input.lessons.map((item, index) => lessonData(item, index, seed)),
+    currency,
   }
-  // Keep the original bytes for existing YD course commitments.
-  if (currency === 'WJW') data.currency = currency
   return JSON.stringify(data)
 }
 

@@ -8,6 +8,7 @@ import test from 'node:test'
 import { keccak256, parseEther, stringToHex, zeroAddress, zeroHash } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { createApi } from '../server/api.mjs'
+import { seeds } from '../server/seed.mjs'
 
 const origin = 'http://127.0.0.1:5280'
 const teacher = privateKeyToAccount(generatePrivateKey())
@@ -25,10 +26,10 @@ async function fixture(t, seeds = []) {
     addresses: { university: zeroAddress, courseToken: '0x0000000000000000000000000000000000000001' },
     instructor: teacher.address, wjwInstructor: '0x0000000000000000000000000000000000000002',
     courseOwners: new Map(),
-    async publishSeed(id, price, hash, currency) {
-      const instructor = currency === 'WJW' ? chain.wjwInstructor : chain.instructor
+    async publishSeed(id, price, hash) {
+      const instructor = id === 107 ? chain.wjwInstructor : chain.instructor
       records.set(id, [instructor, price, hash])
-      if (currency === 'WJW') chain.courseOwners.set(id, instructor)
+      chain.courseOwners.set(id, instructor)
     },
     grants: 0,
     async airdrop() { chain.grants++ },
@@ -114,7 +115,7 @@ test('wallet challenge enforces the origin, correct signer, expiry and atomic si
 })
 
 test('published metadata must match the instructor, price and hash, with private drafts and paid lessons', async t => {
-  const { request, signIn, records } = await fixture(t)
+  const { request, signIn, records, chain } = await fixture(t)
   const owner = await signIn(teacher)
   const other = await signIn(student)
   const courses = '/api/courses'
@@ -123,13 +124,17 @@ test('published metadata must match the instructor, price and hash, with private
   assert.equal((await request(courses, { ...course, description: 'x'.repeat(3 * 1024 * 1024) }, owner)).status, 413)
   const draft = await request(courses, { ...course, address: student.address }, owner)
   const { id, metadataHash } = draft.data
-  assert.equal(metadataHash, keccak256(stringToHex(JSON.stringify(course))))
+  assert.equal(draft.data.currency, 'WJW')
+  assert.equal(metadataHash, keccak256(stringToHex(JSON.stringify({ ...course, currency: 'WJW' }))))
   const url = courses + '/' + id
-  assert.equal((await request('/api/drafts', undefined, owner)).data.courses[0].address, teacher.address)
+  const [saved] = (await request('/api/drafts', undefined, owner)).data.courses
+  assert.equal(saved.address, teacher.address)
+  assert.equal(saved.currency, 'WJW')
   assert.deepEqual((await request('/api/drafts', undefined, other)).data.courses, [])
   assert.deepEqual((await request(courses)).data.courses, [])
   assert.equal((await request(url + '/publish', {}, other)).status, 403)
   const price = parseEther('30')
+  chain.courseOwners.set(id, teacher.address)
   for (const record of [[student.address, price, metadataHash], [teacher.address, price, zeroHash], [teacher.address, 1n, metadataHash]]) {
     records.set(id, record)
     assert.equal((await request(url + '/publish', {}, owner)).status, 409)
@@ -145,7 +150,7 @@ test('published metadata must match the instructor, price and hash, with private
   assert.equal((await request(url, undefined, owner)).status, 409)
 })
 
-test('WJW publication verifies currency and course token ownership without changing YD commitments', async t => {
+test('WJW publication verifies currency and course token ownership', async t => {
   const { request, signIn, records, chain } = await fixture(t)
   const owner = await signIn(teacher)
   const learner = await signIn(student)
@@ -153,12 +158,7 @@ test('WJW publication verifies currency and course token ownership without chang
   for (const currency of ['USDC', 'wjw', '', null, ['WJW']]) {
     assert.equal((await request(courses, { ...course, currency }, owner)).status, 400)
   }
-  const yd = (await request(courses, { ...course, currency: 'YD' }, owner)).data
-  assert.equal(yd.metadataHash, keccak256(stringToHex(JSON.stringify(course))))
-  records.set(yd.id, [teacher.address, parseEther('30'), yd.metadataHash])
-  chain.courseOwners.set(yd.id, teacher.address)
-  assert.equal((await request(courses + '/' + yd.id + '/publish', {}, owner)).status, 409)
-
+  assert.deepEqual((await request('/api/drafts', undefined, owner)).data.courses, [])
   const wjw = { ...course, currency: 'WJW' }
   const { id, metadataHash } = (await request(courses, wjw, owner)).data
   assert.equal(metadataHash, keccak256(stringToHex(JSON.stringify(wjw))))
@@ -180,12 +180,17 @@ test('WJW publication verifies currency and course token ownership without chang
   assert.equal((await request(url + '/complete', {}, learner)).data.course.certificate, 1)
 })
 
-test('WJW seed belongs to its dedicated instructor', async t => {
-  const { chain, request } = await fixture(t, [{ ...course, id: 107, currency: 'WJW', instructor: 'WJW' }])
-  const { data } = await request('/api/courses/107')
-  assert.equal(data.course.currency, 'WJW')
-  assert.equal(data.course.address, chain.wjwInstructor)
-  assert.equal(chain.courseOwners.get(107), chain.wjwInstructor)
+test('all seeds use WJW and only the workshop has a dedicated instructor', async t => {
+  const { chain, request } = await fixture(t, seeds)
+  const { courses } = (await request('/api/courses')).data
+  assert.deepEqual(courses.map(c => c.id), [101, 102, 103, 104, 105, 106, 107])
+  for (const { id, currency, address } of courses) {
+    const instructor = id === 107 ? chain.wjwInstructor : chain.instructor
+    assert.equal(currency, 'WJW')
+    assert.equal(address, instructor)
+    assert.equal(chain.courseOwners.get(id), instructor)
+    assert.equal((await request('/api/courses/' + id)).data.course.currency, 'WJW')
+  }
 })
 
 test('course progress, video ranges and a single completion reward require verified enrollment', async t => {

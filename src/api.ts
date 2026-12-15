@@ -41,7 +41,7 @@ export interface Course {
   instructor: string
   address: Address
   price: number
-  currency?: 'YD' | 'WJW'
+  currency: 'WJW'
   cover: string
   lessons: Lesson[]
   enrolled: boolean

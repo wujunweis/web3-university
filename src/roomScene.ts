@@ -1,15 +1,18 @@
 import {
-  BoxGeometry, CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial,
+  BoxGeometry, CircleGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, MeshLambertMaterial, SkinnedMesh,
   OrthographicCamera, RingGeometry, Scene, Vector3, WebGLRenderer,
 } from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
+import { createArtWall } from './artWall'
+import { createFountains } from './fountains'
+import { character } from './roomCast'
 import { canStand, route, start, zoneAt, zones, type Position } from './roomWalk'
 
 export type View = { angled:boolean, overview:boolean, zoom:number }
 export const defaultView:View = { angled:false, overview:false, zoom:1 }
-export type Controls = { setView:(view:View)=>void, reset:(point?:Position)=>void, dispose:()=>void }
+export type Controls = { setView:(view:View)=>void, setMotion:(enabled:boolean)=>void, reset:(point?:Position,artWall?:boolean)=>void, dispose:()=>void }
 
-function student() {
+function fallbackStudent() {
   const body = new Group()
   const cube = new BoxGeometry()
   const colors = new Map<number,MeshBasicMaterial>()
@@ -69,7 +72,13 @@ function disposeMeshes(root:Group|Scene) {
   root.traverse(node=>{
     if (!(node instanceof Mesh)) return
     node.geometry.dispose()
-    for (const material of [node.material].flat()) material.dispose()
+    if (node instanceof InstancedMesh) node.dispose()
+    if (node instanceof SkinnedMesh) node.skeleton.dispose()
+    for (const material of [node.material].flat()) {
+      material.map?.image?.close?.()
+      material.map?.dispose()
+      material.dispose()
+    }
   })
 }
 
@@ -85,11 +94,18 @@ export function mountRoom({canvas,tag,highlight,loaded,failed,enter,interact}:St
   renderer.setClearColor(0x111329)
   const scene = new Scene()
   const camera = new OrthographicCamera(-1,1,1,-1,.1,190)
-  const {avatar,pose} = student()
+  const art = createArtWall()
+  const fountains = createFountains()
+  const sun = new DirectionalLight(0xfff2cc,1.85)
+  sun.position.set(-6,10,5)
+  scene.add(art.group,fountains.group,sun,new HemisphereLight(0xfffaff,0xf8cbac,1.95))
+  let player:ReturnType<typeof character> | undefined
+  let fallback:ReturnType<typeof fallbackStudent> | undefined
+  const guides:ReturnType<typeof character>[] = []
   const marker = new Mesh(new RingGeometry(.19,.29,24),new MeshBasicMaterial({color:0xffffff}))
   marker.rotation.x = -Math.PI/2
   marker.visible = false
-  scene.add(avatar,marker)
+  scene.add(marker)
   const abort = new AbortController()
   const options = {signal:abort.signal}
   let ready = false
@@ -97,15 +113,17 @@ export function mountRoom({canvas,tag,highlight,loaded,failed,enter,interact}:St
   let position = {...start}
   let zone = -1
   let path:Position[] = []
-  let phase = 0, facing = 0
+  let phase = 0, facing = 0, elapsed = 0, idleTimer = 0
+  let artView = false
   let frame = 0, previous = 0
   const keys = new Set<string>()
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  let motion = !matchMedia('(prefers-reduced-motion: reduce)').matches
   const keyboard:Record<string,number[]> = {
     w:[0,-1], a:[-1,0], s:[0,1], d:[1,0],
     arrowup:[0,-1], arrowleft:[-1,0], arrowdown:[0,1], arrowright:[1,0],
   }
   function request() {
+    clearTimeout(idleTimer)
     if (!frame && ready && !document.hidden && !abort.signal.aborted) frame = requestAnimationFrame(draw)
   }
   function move(dt:number) {
@@ -125,29 +143,35 @@ export function mountRoom({canvas,tag,highlight,loaded,failed,enter,interact}:St
     if (step) {
       const x = position.x+dx*step/distance
       const z = position.z+dz*step/distance
+      const startX=position.x, startZ=position.z
       if (next || canStand(x,position.z)) position.x = x
       if (next || canStand(position.x,z)) position.z = z
       if (next && distance <= step) path.shift()
-      walking = true
-      if (dx) facing = Math.sign(dx)*.3
-      else facing = 0
+      walking = position.x!==startX || position.z!==startZ
+      if (walking) {
+        artView = false
+        facing = Math.atan2(position.x-startX,position.z-startZ)
+      }
     }
-    phase = walking && !reduced.matches ? phase+step*4 : 0
+    phase = walking && motion ? phase+step*4 : 0
     marker.visible = path.length>0
     const now = zoneAt(position)
     if (now !== zone) { zone=now; enter(zone) }
+    return walking
   }
   function draw(time:number) {
     frame = 0
     if (document.hidden || !ready) return
-    move(previous ? Math.min((time-previous)/1000,.045) : 1/60)
+    const dt = previous ? Math.min((time-previous)/1000,.1) : 1/60
+    const walking = move(Math.min(dt,.045))
     const width = canvas.clientWidth, height = canvas.clientHeight
     if (!width || !height) return
     const aspect = width/height
-    const pitch = (view.angled ? 47 : 75)*Math.PI/180
-    const range = view.overview ? Math.max(43,70/aspect) : Math.min(26,42/aspect)/view.zoom
+    const pitch = (view.angled ? 38 : 55)*Math.PI/180
+    const range = view.overview ? Math.max(43,70/aspect) :
+      (artView ? Math.max(23,16/aspect) : Math.min(26,42/aspect))/view.zoom
     const x = view.overview ? 0 : position.x
-    const z = view.overview ? 15 : position.z
+    const z = view.overview ? 15 : artView ? -.7 : position.z-(view.angled ? 0 : 2.4/view.zoom)
     camera.left = -range*aspect/2
     camera.right = -camera.left
     camera.top = range/2
@@ -155,16 +179,31 @@ export function mountRoom({canvas,tag,highlight,loaded,failed,enter,interact}:St
     camera.position.set(x,90*Math.sin(pitch),z+90*Math.cos(pitch))
     camera.lookAt(x,0,z)
     camera.updateProjectionMatrix()
-    avatar.position.set(position.x,0,position.z)
-    pose(pitch,phase,facing)
+    if (player) {
+      player.root.position.set(position.x,0,position.z)
+      player.move(dt,walking,facing,motion)
+    }
+    if (fallback) {
+      fallback.avatar.position.set(position.x,0,position.z)
+      fallback.pose(pitch,phase,Math.sin(facing)*.3)
+    }
+    if (motion) {
+      elapsed += dt
+      fountains.update(elapsed)
+      if (z+3 < range/Math.sin(pitch)/2) art.update(elapsed)
+      for (const guide of guides) {
+        const p = guide.root.position
+        guide.greet(dt,Math.hypot(p.x-position.x,p.z-position.z)<3)
+      }
+    }
     renderer.render(scene,camera)
     const project = (x:number,z:number,y=0)=>{
       const v = new Vector3(x,y,z).project(camera)
       return {x:(v.x+1)*width/2, y:(1-v.y)*height/2}
     }
-    const foot = project(position.x,position.z)
-    tag.style.left = foot.x+'px'
-    tag.style.top = (foot.y-1.36*height/range)+'px'
+    const head = project(position.x,position.z,player ? 1.84 : 1.35)
+    tag.style.left = head.x+'px'
+    tag.style.top = (head.y-.32*height/range)+'px'
     const area = zones[zone]
     highlight.hidden = !area || view.overview || /kiosk|guide/i.test(area.name)
     if (!highlight.hidden) {
@@ -174,8 +213,10 @@ export function mountRoom({canvas,tag,highlight,loaded,failed,enter,interact}:St
       highlight.style.width = (area.width+.5)*height/range+'px'
       highlight.style.height = ((area.depth+.5)*Math.sin(pitch)+Math.cos(pitch))*height/range+'px'
     }
-    previous = keys.size || path.length ? time : 0
-    if (previous) request()
+    const active = keys.size || path.length
+    previous = active || motion ? time : 0
+    if (active) request()
+    else if (motion) idleTimer = window.setTimeout(request,32)
   }
   function resize() {
     renderer.setPixelRatio(Math.min(devicePixelRatio,1.75))
@@ -225,31 +266,92 @@ export function mountRoom({canvas,tag,highlight,loaded,failed,enter,interact}:St
   },options)
   canvas.addEventListener('webglcontextlost',failed,options)
 
-  async function load() {
-    const response = await fetch('/models/classroom.glb',options)
-    if (!response.ok) throw new Error('Room unavailable')
-    const {scene:model} = await new GLTFLoader().parseAsync(await response.arrayBuffer(),'')
-    if (abort.signal.aborted) return disposeMeshes(model)
-    const material = new MeshBasicMaterial({vertexColors:true,side:DoubleSide})
-    model.traverse(node=>{
+  async function modelFile(name:string) {
+    const response = await fetch('/models/'+name+'.glb',options)
+    if (!response.ok) throw new Error('Model unavailable')
+    return new GLTFLoader().parseAsync(await response.arrayBuffer(),'')
+  }
+  function vertexColors(group:Group,lit=false) {
+    const material = lit ? new MeshLambertMaterial({vertexColors:true,side:DoubleSide}) :
+      new MeshBasicMaterial({vertexColors:true,side:DoubleSide})
+    group.traverse(node=>{
       if (!(node instanceof Mesh)) return
       for (const original of [node.material].flat()) original.dispose()
       node.material = material
     })
-    scene.add(model)
-    ready = true
-    request()
-    loaded()
   }
-  load().catch(()=>{ if (!abort.signal.aborted) failed() })
+  // The hall alone unlocks navigation. Props and rigs may arrive in any order.
+  async function attach(name:string,add:(model:GLTF)=>void) {
+    const model = await modelFile(name).catch(()=>undefined)
+    if (!model) {
+      if (name==='classroom' && !abort.signal.aborted) failed()
+      return
+    }
+    if (abort.signal.aborted) return disposeMeshes(model.scene)
+    try {
+      add(model)
+      request()
+    } catch {
+      disposeMeshes(model.scene)
+      if (name==='classroom') failed()
+    }
+  }
+  void attach('classroom',hall=>{
+    vertexColors(hall.scene)
+    scene.add(hall.scene)
+    if (!player) {
+      fallback = fallbackStudent()
+      scene.add(fallback.avatar)
+    }
+    ready = true
+    loaded()
+  })
+  void attach('library',shelf=>{
+    vertexColors(shelf.scene,true)
+    for (const side of [-1,1]) {
+      const rack = shelf.scene.clone()
+      rack.scale.setScalar(2.85)
+      rack.position.set(side*9.1,1.11,-4.01)
+      scene.add(rack)
+    }
+  })
+  void attach('character-male-a',student=>{
+    player = character(student,1.85)
+    scene.add(player.root)
+    if (fallback) {
+      scene.remove(fallback.avatar)
+      disposeMeshes(fallback.avatar)
+      fallback = undefined
+    }
+  })
+  for (const [name,side] of [['character-female-b',-1],['character-male-c',1]] as const) {
+    void attach(name,model=>{
+      const guide = character(model,1.68)
+      guide.root.position.set(side*5.2,0,9.18)
+      guide.root.rotation.y = -side*.68
+      guides.push(guide)
+      scene.add(guide.root)
+    })
+  }
 
   return {
     setView(next) { view = next; request() },
-    reset(point=start) { if (canStand(point.x,point.z)) position={...point}; facing=0; pause() },
+    setMotion(enabled) { motion = enabled; previous = 0; request() },
+    reset(point=start,wall=false) {
+      if (canStand(point.x,point.z)) position={...point}
+      artView = wall
+      facing = 0
+      pause()
+    },
     dispose() {
       abort.abort()
       observer.disconnect()
       cancelAnimationFrame(frame)
+      clearTimeout(idleTimer)
+      scene.remove(fountains.group)
+      fountains.dispose()
+      player?.dispose()
+      for (const guide of guides) guide.dispose()
       disposeMeshes(scene)
       renderer.dispose()
     },

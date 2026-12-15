@@ -21,7 +21,7 @@ const polar = (r:number, angle:number, z:number) => new Vector3(Math.cos(angle)*
 
 // Each course gets an angular sector. Its lessons fan out along the outer ring.
 function layout(courses: Course[]) {
-  const nodes: Node[] = [{ id:'root', title:'YD', parent:-1, point:new Vector3() }]
+  const nodes: Node[] = [{ id:'root', title:'WJW', parent:-1, point:new Vector3() }]
   const groups = new Map<string, Course[]>()
   for (const course of courses) {
     if (!groups.has(course.category)) groups.set(course.category, [])
@@ -145,7 +145,7 @@ export default function CourseGraph({ courses, open }:{courses:Course[], open:(i
             aria-label={n.course?'Explore '+n.title:i?'Filter '+name:'Show all categories'}
             aria-pressed={n.course?i===selected:undefined}
             onClick={()=>n.course?select(n.id):choose(i && filter!==name?name:'')}>
-            <i style={{transform:'scale('+scale+')'}}>{!i && 'YD'}</i>
+            <i style={{transform:'scale('+scale+')'}}>{!i && n.title}</i>
             {!!i && <span>{n.title}</span>}
           </button>
         })}

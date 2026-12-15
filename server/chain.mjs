@@ -4,6 +4,7 @@ import {
   createPublicClient, createWalletClient, defineChain, getAddress, http, numberToHex, parseEther,
 } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
+import { workshopId } from './seed.mjs'
 
 const require = createRequire(import.meta.url)
 const source = name => ({ content: readFileSync(new URL('../contracts/' + name, import.meta.url), 'utf8') })
@@ -15,7 +16,6 @@ async function compile() {
     sources: {
       'University.sol': source('University.sol'),
       'Tokens.sol': source('Tokens.sol'),
-      'ExchangePool.sol': source('ExchangePool.sol'),
     },
     settings: {
       optimizer: { enabled: true, runs: 200 },
@@ -77,8 +77,8 @@ export async function createChain(rpcUrl) {
   if (!university) throw new Error('Missing university contract address.')
   const contract = { address: university, abi }
   const read = (functionName, ...args) => client.readContract({ ...contract, functionName, args })
-  const [usdc, yd, pool, certificate, wjw, courseToken] = await Promise.all(
-    ['usdc', 'yd', 'pool', 'certificate', 'wjw', 'courseToken'].map(name => read(name)),
+  const [usdc, wjw, certificate, courseToken] = await Promise.all(
+    ['usdc', 'wjw', 'certificate', 'courseToken'].map(name => read(name)),
   )
 
   // Serialize duplicate checks and writes for the shared server nonce.
@@ -96,15 +96,14 @@ export async function createChain(rpcUrl) {
   }
 
   return {
-    addresses: { usdc, yd, pool, university, certificate, wjw, courseToken },
+    addresses: { university, usdc, wjw, certificate, courseToken },
     client,
     instructor,
     wjwInstructor: wjwInstructor.address,
-    publishSeed(id, price, metadataHash, currency = 'YD') {
+    publishSeed(id, price, metadataHash) {
       const args = [BigInt(id), price, metadataHash]
-      if (currency === 'WJW') return enqueue(() => send('publishWJW', args, { account: wjwInstructor }))
-      if (currency === 'YD') return enqueue(() => send('publish', args, { account: instructor }))
-      throw new Error('Unsupported course currency.')
+      const account = Number(id) === workshopId ? wjwInstructor : instructor
+      return enqueue(() => send('publishWJW', args, { account }))
     },
     airdrop(address) {
       return enqueue(async () => {

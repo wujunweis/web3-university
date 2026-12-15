@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, useEffect, useRef, useState, type ReactNode 
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowDownUp, ArrowLeftRight, ArrowUpRight, BadgeCheck, BookOpen, Box, Orbit, Check, CircleAlert, Compass, GraduationCap, LoaderCircle, LogOut, Wallet, X } from 'lucide-react'
 import { BaseError, formatUnits, parseUnits, type Hex } from 'viem'
-import { poolReserves, recentTransfers, useWallet } from './wallet'
+import { recentTransfers, useWallet } from './wallet'
 import { api, type Course } from './api'
 import { Catalog, short, tuition } from './Catalog'
 import { CoursePage } from './CoursePage'
@@ -13,8 +13,8 @@ const Classroom = lazy(()=>import('./Classroom'))
 const CourseGraph = lazy(()=>import('./CourseGraph'))
 const WalletDashboard = lazy(()=>import('./WalletDashboard').then(m=>({default:m.WalletDashboard})))
 type Page = keyof typeof tabs
-type Panel = 'Connect wallet' | 'Swap tokens' | 'Your wallet' | 'Confirm purchase' | 'WJW tokens'
-type Payment = 'USDC' | 'YD' | 'WJW'
+type Panel = 'Connect wallet' | 'Your wallet' | 'Confirm purchase' | 'WJW tokens'
+type Payment = 'USDC' | 'WJW'
 export type Run = (task:()=>Promise<void>, label?:string)=>void
 const tabs = { Explore: Compass, Classroom: Box, Graph: Orbit, Wallet, 'My learning': BookOpen, Teach: GraduationCap }
 
@@ -49,19 +49,13 @@ function Dialog({ title, children, close, busy }: {title:string, children:ReactN
   </dialog>
 }
 
-function reserveAmount(value:string) {
-  const [units, fraction] = value.split('.')
-  return BigInt(units).toLocaleString('en-US') + (fraction ? '.' + fraction : '')
-}
-
-function Exchange({ wallet, submit, price, token='YD' }: {
-  wallet:ReturnType<typeof useWallet>, submit:(kind:'buy'|'sell',amount:string)=>void, price:number, token?:'YD'|'WJW'
+function Exchange({ wallet, submit, price }: {
+  wallet:ReturnType<typeof useWallet>, submit:(kind:'buy'|'sell',amount:string)=>void, price?:number
 }) {
   const [buy, change] = useState(true)
-  const wjw = token==='WJW'
-  const [amount, setAmount] = useState(wjw ? usdcPrice(price) : String(Math.max(1, Math.ceil((price - Number(wallet.balances.yd)) / 10))))
-  const balance = buy ? wallet.balances.usdc : wjw ? wallet.balances.wjw : wallet.balances.yd
-  const action = wjw ? (buy?'Mint WJW':'Redeem WJW') : 'Swap tokens'
+  const [amount, setAmount] = useState(()=>price ? usdcPrice(price,parseUnits(wallet.balances.wjw,18)) : '2')
+  const balance = buy ? wallet.balances.usdc : wallet.balances.wjw
+  const action = buy ? 'Mint WJW' : 'Redeem WJW'
   const valid = /^\d*\.?\d+$/.test(amount) && Number(amount) > 0 &&
     (amount.split('.')[1]?.length ?? 0) <= (buy ? 6 : 5)
   const output = valid ? formatUnits(parseUnits(amount, buy ? 6 : 5), buy ? 5 : 6) : '0'
@@ -74,17 +68,16 @@ function Exchange({ wallet, submit, price, token='YD' }: {
       <span className="swap-caption">You pay <small>Available {balance}</small></span>
       <span className="spread"><input inputMode="decimal" aria-label="You pay" placeholder="0" maxLength={24}
         value={amount} onChange={e=>setAmount(e.target.value)} />
-        <b>{buy?'USDC':token}</b></span>
+        <b>{buy?'USDC':'WJW'}</b></span>
     </label>
     <button className="reverse" onClick={()=>{change(!buy);setAmount(output)}} aria-label="Reverse swap"><ArrowDownUp/></button>
     <div className={field}><span className="swap-caption">You receive</span>
       <div className="spread"><strong>{output}</strong>
-        <b>{buy?token:'USDC'}</b></div>
+        <b>{buy?'WJW':'USDC'}</b></div>
     </div>
-    <p className="swap-rate"><strong>1 test USDC = 10 {token}</strong>
-      {wjw ? (buy?'Deposit test USDC to mint WJW in your wallet. You may need to approve the deposit first.'
-        :'Redeem your WJW to burn the tokens and recover their test USDC backing.')
-        :'The pool may request a token approval before the swap.'}</p>
+    <p className="swap-rate"><strong>1 test USDC = 10 WJW</strong>
+      {buy?'Deposit test USDC to mint WJW in your wallet. You may need to approve the deposit first.'
+        :'Redeem your WJW to burn the tokens and recover their test USDC backing.'}</p>
     {!valid && <small>Enter a positive number with up to {buy?6:5} decimals.</small>}
     <button className="primary" disabled={!valid || insufficient}
       onClick={()=>submit(buy?'buy':'sell',amount)}>{insufficient ? 'Insufficient balance' : action}</button>
@@ -95,7 +88,7 @@ function Purchase({course,token,wallet,confirm}:{
   course:Course, token:Payment, wallet:ReturnType<typeof useWallet>, confirm:()=>void
 }) {
   const usdc = token==='USDC'
-  const balance = usdc ? wallet.balances.usdc : token==='WJW' ? wallet.balances.wjw : wallet.balances.yd
+  const balance = usdc ? wallet.balances.usdc : wallet.balances.wjw
   const amount = usdc ? usdcPrice(course.price) : String(course.price)
   const decimals = usdc ? 6 : 18
   const after = parseUnits(balance,decimals)-parseUnits(amount,decimals)
@@ -124,7 +117,7 @@ export default function App() {
   const [page, setPage] = useState<Page>('Explore')
   const [id, setId] = useState(0)
   const [panel, show] = useState<Panel>()
-  const [payment, setPayment] = useState<Payment>('YD')
+  const [payment, setPayment] = useState<Payment>('USDC')
   const [error, setError] = useState('')
   const [task, setTask] = useState('')
   const [receipt, setReceipt] = useState<{label:string,hash:Hex}>()
@@ -139,12 +132,8 @@ export default function App() {
   const config = useQuery({queryKey:['contracts'], queryFn:()=>api<{addresses:CampusContracts}>('/api/config')})
   const current = detail.data?.course
   const addresses = config.data?.addresses
-  const reserves = useQuery({
-    queryKey:['reserves',addresses?.pool], queryFn:()=>poolReserves(addresses!),
-    enabled:!!addresses && panel==='Swap tokens', gcTime:0,
-  })
   const transfers = useQuery({
-    queryKey:['transfers',address,addresses?.yd], queryFn:()=>recentTransfers(addresses!,address!),
+    queryKey:['transfers',address,addresses?.wjw], queryFn:()=>recentTransfers(addresses!,address!),
     enabled:!!addresses && !!address && panel==='Your wallet', gcTime:0,
   })
   useEffect(()=>{ setReceipt(undefined) },[address])
@@ -172,12 +161,11 @@ export default function App() {
     show(view)
   }
   const [swapAfterLogin, setSwapAfterLogin] = useState(false)
-  function swap() {
+  function issue() {
     if (!address) setSwapAfterLogin(true)
-    dialog(address ? 'Swap tokens' : 'Connect wallet')
+    dialog(address ? 'WJW tokens' : 'Connect wallet')
   }
   const connect = () => dialog('Connect wallet')
-  const issue = () => dialog(address?'WJW tokens':'Connect wallet')
   const run: Run = async (work,label='Working…')=>{
     if (status) return
     setTask(label)
@@ -189,7 +177,7 @@ export default function App() {
     } finally { setTask('') }
   }
   function login(kind:'demo'|'metamask') {
-    run(async()=>{ await wallet.connect(kind); dialog(swapAfterLogin ? 'Swap tokens' : undefined); setSwapAfterLogin(false) })
+    run(async()=>{ await wallet.connect(kind); dialog(swapAfterLogin ? 'WJW tokens' : undefined); setSwapAfterLogin(false) })
   }
   function confirmed(label:string,hash:Hex) {
     setReceipt({label,hash})
@@ -207,14 +195,14 @@ export default function App() {
 
   return <>
     <header><div className="wrap top">
-      <button className="brand" disabled={!!task} onClick={()=>go('Explore')}><img src="/images/mark.svg" alt=""/>YD University</button>
+      <button className="brand" disabled={!!task} onClick={()=>go('Explore')}><img src="/images/mark.svg" alt=""/>WJW University</button>
       <nav>{(Object.keys(tabs) as Page[]).map(tab=>{
         const Icon=tabs[tab]
         return <button key={tab} aria-current={tab===page?'page':undefined}
           onClick={()=>go(tab)} disabled={!!task}><Icon/>{tab}</button>
       })}</nav>
       <div className="actions">
-        <button className="swap" onClick={swap} disabled={!!status}><ArrowLeftRight/>Swap</button>
+        <button className="swap" onClick={issue} disabled={!!status}><ArrowLeftRight/>Swap</button>
         <button className="primary wallet" onClick={()=>dialog(address?'Your wallet':'Connect wallet')} disabled={!!status}>
           <Wallet/>{address ? short(address) : 'Connect wallet'}</button>
       </div>
@@ -224,21 +212,21 @@ export default function App() {
       <Suspense fallback={<div role="status">Loading {page}…</div>}>
       {!panel && problem}
       {page==='Wallet' ? <WalletDashboard key={address} wallet={wallet} addresses={addresses}
-        busy={!!status} swap={swap} issue={issue} connect={connect}/> :
+        busy={!!status} issue={issue} connect={connect}/> :
       loadError ? <div className="empty"><h2>Could not load courses</h2><p>{loadError.message}</p>
         <button className="primary" onClick={()=>id ? detail.refetch() : courses.refetch()}>Retry</button></div> :
       id ? current && <CoursePage key={id + String(address)} course={current} address={address} balances={balances}
-        back={()=>go(page)} backLabel={page} buy={token=>{setPayment(token);dialog('Confirm purchase')}} swap={swap} issue={issue} connect={connect}
+        back={()=>go(page)} backLabel={page} buy={token=>{setPayment(token);dialog('Confirm purchase')}} issue={issue} connect={connect}
         contracts={addresses} run={run} busy={!!status} update={update}
-        onAward={hash=>{confirmed('Certificate issued · +5 YD',hash);void wallet.refresh().catch(()=>{})}}/> :
+        onAward={hash=>{confirmed('Certificate issued · +5 WJW',hash);void wallet.refresh().catch(()=>{})}}/> :
       page==='Teach' ? address ? <Studio key={address} address={address} run={run} busy={!!status}
         publish={wallet.publish} done={(course,hash)=>{
-          if(hash) confirmed(course.currency==='WJW'?'Course NFT minted':'Course published',hash)
+          if(hash) confirmed('Course NFT minted',hash)
           update(course)
           void cache.invalidateQueries({queryKey:['drafts']})
           go('Teach',course.id)
         }}/> : <div className="empty"><GraduationCap/><h1>Teach a course</h1>
-        <p>Sign in to publish a course and receive tuition in YD or WJW.</p><button className="primary" onClick={connect}>Connect wallet</button></div> :
+        <p>Sign in to publish a course and receive tuition in WJW.</p><button className="primary" onClick={connect}>Connect wallet</button></div> :
       courses.data && page==='Classroom' ? <Classroom courses={courses.data.courses} address={address} open={n=>go(page,n)}/> :
       courses.data && page==='Graph' ? <CourseGraph courses={courses.data.courses} open={n=>go(page,n)}/> :
       courses.data && <Catalog enter={go} key={page} library={page==='My learning'} courses={courses.data.courses}
@@ -247,24 +235,19 @@ export default function App() {
       </Suspense>
       </PageBoundary>
     </main>
-    <footer className="wrap spread"><span>YD University</span><span><i/>University Local · Chain 1337 · Test tokens</span></footer>
+    <footer className="wrap spread"><span>WJW University</span><span><i/>University Local · Chain 1337 · Test tokens</span></footer>
 
     {panel && <Dialog title={panel} close={()=>{ if(!status) { setSwapAfterLogin(false); dialog() } }} busy={!!status}>
       <fieldset className="stack" disabled={!!status}>
         {panel==='Connect wallet' && <>
-          <p>Sign a one-time message to sign in. New wallets get 100 test USDC, 5 YD and 1 test ETH for gas.</p>
+          <p>Sign a one-time message to sign in. New wallets get 100 test USDC, 5 WJW and 1 test ETH for gas.</p>
           <button className="primary" onClick={()=>login('metamask')}><Wallet/>{wallet.needsPermission?'Reconnect MetaMask':'Connect MetaMask'}</button>
           {wallet.needsPermission && <small>In MetaMask, open the connection for {location.host}. Check that your account and University Local (chain 1337) are both allowed under site permissions.</small>}
           <button className="soft" onClick={()=>login('demo')}>Try demo wallet<ArrowUpRight/></button>
           <small>Your demo wallet lasts until you reload or disconnect. Use MetaMask to return to the same account on this local network.</small>
         </>}
-        {panel==='Swap tokens' && <Exchange wallet={wallet} price={current?.currency==='WJW'?25:current?.price||25}
-          submit={(kind,amount)=>run(async()=>{
-            const hash=await wallet.swap(kind,amount)
-            confirmed('Swap confirmed',hash); dialog()
-          })}/>}
         {panel==='WJW tokens' && <>
-          <Exchange wallet={wallet} token="WJW" price={current?.currency==='WJW'?current.price:20}
+          <Exchange wallet={wallet} price={current?.price}
             submit={(kind,amount)=>run(async()=>{
               const hash=kind==='buy'?await wallet.mintWJW(amount):await wallet.redeemWJW(amount)
               confirmed(kind==='buy'?'WJW minted':'WJW redeemed',hash)
@@ -272,16 +255,11 @@ export default function App() {
             })}/>
           {addresses && <WjwSupply contracts={addresses}/>}
         </>}
-        {panel==='Swap tokens' && reserves.data && <small className="pool-reserves">
-          <span>Pool reserves</span>
-          <span>{reserveAmount(reserves.data.usdc)} USDC</span>
-          <span>{reserveAmount(reserves.data.yd)} YD</span>
-        </small>}
         {panel==='Your wallet' && address && <>
           <p className="mono">{address}</p>
-          <div className="values"><b>{balances.yd} YD</b><b>{balances.usdc} USDC</b><b>{balances.wjw} WJW</b><b>{Number(balances.eth).toFixed(5)} ETH</b></div>
+          <div className="values"><b>{balances.wjw} WJW</b><b>{balances.usdc} USDC</b><b>{Number(balances.eth).toFixed(5)} ETH</b></div>
           <small>{wallet.demo?'Temporary demo account':'MetaMask'} · Test tokens only</small>
-          <button className="soft" onClick={issue}>Mint or redeem WJW</button>
+          <button className="primary" onClick={issue}>Mint or redeem WJW</button>
           <b>Recent token transfers</b>
           {transfers.isError && <small>Transfer records are unavailable.</small>}
           {transfers.data?.map(tx=><div key={tx.hash+tx.index} className="spread transfer">
@@ -290,7 +268,6 @@ export default function App() {
           </div>)}
           <details><summary>Contract addresses</summary>{addresses && Object.entries(addresses).map(([k,v])=>
             <p key={k} className="mono">{k.toUpperCase()}<br/>{v}</p>)}</details>
-          <button className="primary" onClick={swap}><ArrowLeftRight/>Swap tokens</button>
           <button className="soft" onClick={()=>go('Wallet')}>View wallet activity<ArrowUpRight/></button>
           <button className="soft" onClick={()=>run(async()=>{await wallet.disconnect();cache.removeQueries({queryKey:['drafts']});go('Explore')})}><LogOut/>Disconnect</button>
         </>}

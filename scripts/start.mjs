@@ -26,7 +26,7 @@ const web = createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff')
   res.setHeader('Referrer-Policy', 'no-referrer')
   res.setHeader('Cache-Control', 'no-store')
-  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' " + rpcUrl + "; img-src 'self' data: https: http:; media-src 'self' https: http:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+  res.setHeader('Content-Security-Policy', "default-src 'self'; connect-src 'self' blob: " + rpcUrl + "; img-src 'self' blob: data: https: http:; media-src 'self' https: http:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
   try {
     if (req.headers.host !== host + ':' + port) return res.writeHead(403).end()
     if (req.url.startsWith('/api/')) return await api.handle(req,res)
@@ -84,6 +84,6 @@ async function start() {
   api = await createApi({ chain, dbPath, origin, seeds })
   if (stopping) { api.close(); return }
   web.once('error', err => { console.error(err.message); shutdown(1) })
-  web.listen(port, host, () => console.log('YD University ready at ' + origin + ' · local test chain 1337 · ' + rpcUrl))
+  web.listen(port, host, () => console.log('WJW University ready at ' + origin + ' · local test chain 1337 · ' + rpcUrl))
 }
 start().catch(error => { console.error(error.message); shutdown(1) })

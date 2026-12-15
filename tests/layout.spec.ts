@@ -39,17 +39,18 @@ test('swap amounts and token symbols stay separate and readable in both directio
   await page.getByRole('button', { name: 'Try demo wallet' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()
   await header.getByRole('button', { name: 'Swap', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'Swap tokens' })
+  const dialog = page.getByRole('dialog', { name: 'WJW tokens' })
   const input = dialog.getByLabel('You pay', { exact: true })
   const reverse = dialog.getByRole('button', { name: 'Reverse swap' })
-  await expect(dialog.getByText(/Pool reserves/)).toBeVisible()
+  await expect(dialog.getByText('Backing')).toBeVisible()
+  await expect(dialog.getByText('1 test USDC = 10 WJW')).toBeVisible()
   await page.evaluate(async () => { await document.fonts.ready })
 
   for (const width of [1440, 768, 375, 320]) {
     await page.setViewportSize({ width, height: width < 768 ? 812 : 960 })
     for (const buy of [true, false]) {
-      await test.step(width + 'px, paying ' + (buy ? 'USDC' : 'YD'), async () => {
-        const symbols = buy ? ['USDC', 'YD'] : ['YD', 'USDC']
+      await test.step(width + 'px, paying ' + (buy ? 'USDC' : 'WJW'), async () => {
+        const symbols = buy ? ['USDC', 'WJW'] : ['WJW', 'USDC']
         for (const value of ['2', '1.23456', '123456789012345678901234']) {
           await input.fill(value)
           await expect(input).toHaveValue(value)
@@ -61,12 +62,12 @@ test('swap amounts and token symbols stay separate and readable in both directio
               await reverse.click()
               await expect(input).toHaveValue(value + '0')
               await expect(dialog.locator('.swap-field strong')).toHaveText(value)
-              await checkSwapRows(dialog, ['YD', 'USDC'])
+              await checkSwapRows(dialog, ['WJW', 'USDC'])
               await reverse.click()
               await expect(input).toHaveValue(value)
             }
           } else {
-            await expect(dialog.getByRole('button', { name: 'Swap tokens' })).toBeEnabled()
+            await expect(dialog.getByRole('button', { name: buy ? 'Mint WJW' : 'Redeem WJW' })).toBeEnabled()
           }
           if (value === '2' && buy) {
             await expect(dialog.locator('.swap-field strong')).toHaveText('20')

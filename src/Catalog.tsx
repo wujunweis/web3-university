@@ -3,7 +3,7 @@ import { ArrowRight, BookOpen, Check, ChevronDown, Clock3, Search, SlidersHorizo
 import type { Course } from './api'
 
 export const minutes = (c: Course) => c.lessons.reduce((n, l) => n + l.minutes, 0)
-export const tuition = (c: Pick<Course,'price'|'currency'>) => c.price + ' ' + (c.currency ?? 'YD')
+export const tuition = (c: Pick<Course,'price'|'currency'>) => c.price + ' ' + c.currency
 export const short = (s: string) => s.slice(0, 6) + '…' + s.slice(-4)
 export const categories = ['Foundations', 'Development', 'DeFi']
 export const levels = ['Beginner', 'Intermediate', 'Advanced']
@@ -34,7 +34,7 @@ export function Courses({ courses, open }: { courses: Course[], open: (id:number
 const featureCards = [
   { title:'Foundations', icon:Layers, text:'Wallets, signatures and your first Ethereum transaction.' },
   { title:'Development', icon:Code2, text:'Write smart contracts and connect them to a React app.' },
-  { title:'DeFi', icon:Coins, text:'Learn how liquidity pools and token swaps work.' },
+  { title:'DeFi', icon:Coins, text:'Explore WJW issuance, redemption and rewards.' },
   { title:'Course graph', icon:Orbit, text:'Trace the links between subjects, courses and lessons.' },
 ]
 
@@ -47,8 +47,8 @@ export function Catalog({ courses, open, library, connect, enter }: {
   const [sort, order] = useState('')
   const filtered = courses.filter(c => library ? c.enrolled :
     (category === 'All courses' || c.category === category) &&
-    [c.title,c.instructor,c.description,c.category,c.id,c.currency].join(' ').toLowerCase().includes(text.toLowerCase().trim()))
-  const workshop = filtered.find(c=>c.id===107 && c.currency==='WJW')
+    [c.title,c.instructor,c.description,c.category,c.id].join(' ').toLowerCase().includes(text.toLowerCase().trim()))
+  const workshop = filtered.find(c=>c.id===107)
   if (sort === 'price') filtered.sort((a,b) => a.price - b.price)
   if (sort === 'duration') filtered.sort((a,b) => minutes(a) - minutes(b))
   return <>

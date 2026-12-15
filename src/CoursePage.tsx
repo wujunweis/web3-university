@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ArrowLeft, ArrowLeftRight, ArrowRight, Award, GraduationCap, Check, CheckCircle2, Clock3, LockKeyhole, PlayCircle } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Award, GraduationCap, Check, CheckCircle2, Clock3, LockKeyhole, PlayCircle } from 'lucide-react'
 import { parseUnits, type Address, type Hex } from 'viem'
 import { api, type Course } from './api'
 import type { Run } from './App'
@@ -7,14 +7,12 @@ import { Cover, minutes, short } from './Catalog'
 import { CourseLedger, usdcPrice, type CampusContracts } from './Wjw'
 
 type Props = {
-  course:Course, address?:Address, contracts?:CampusContracts, balances:{yd:string,wjw:string,usdc:string}, busy:boolean, backLabel:string,
-  connect:()=>void, back:()=>void, buy:(token:'YD'|'WJW'|'USDC')=>void, swap:()=>void, issue:()=>void, update:(course:Course)=>void, onAward:(hash:Hex)=>void, run:Run
+  course:Course, address?:Address, contracts?:CampusContracts, balances:{wjw:string,usdc:string}, busy:boolean, backLabel:string,
+  connect:()=>void, back:()=>void, buy:(token:'WJW'|'USDC')=>void, issue:()=>void, update:(course:Course)=>void, onAward:(hash:Hex)=>void, run:Run
 }
 
 export function CoursePage({course:c, address, contracts, balances, busy, backLabel,
-  connect, back, buy, swap, issue, run, update, onAward}:Props) {
-  const wjw = c.currency==='WJW'
-  const balance = balances.yd
+  connect, back, buy, issue, run, update, onAward}:Props) {
   const owner = address?.toLowerCase() === c.address.toLowerCase()
   const access = !!address && (c.enrolled || owner)
   const remaining = (course:Course) => course.lessons.findIndex((_,i)=>!course.completed.includes(i))
@@ -41,7 +39,7 @@ export function CoursePage({course:c, address, contracts, balances, busy, backLa
   return <>
     <button className="back" disabled={busy} onClick={back}><ArrowLeft/>{backLabel}</button>
     {access && !!c.certificate && <section className="diploma">
-      <Award/><div><div className="kicker">YD University · ERC-721 #{c.certificate}</div>
+      <Award/><div><div className="kicker">WJW University · ERC-721 #{c.certificate}</div>
         <h2>Certificate of completion</h2><p>{c.title} · Awarded to {short(address!)}</p>
         <details><summary>Verify on University Local</summary>
           <p className="mono">ownerOf({c.certificate}) at {contracts?.certificate}</p>
@@ -68,28 +66,21 @@ export function CoursePage({course:c, address, contracts, balances, busy, backLa
         </details>
       </div>
       <aside className="box stack">
-        {wjw && !access && <>
-          <div className="spread"><h2>{c.price} WJW</h2><small>{usdcPrice(c.price)} test USDC</small></div>
-          <p>Pay with test USDC and the contract issues {c.price} WJW directly to {c.instructor}.</p>
+        {!access && <>
+          <div className="spread tuition"><h2 className="token-amount">{c.price} WJW</h2><small className="token-amount">{usdcPrice(c.price)} test USDC</small></div>
+          <p>Pay with test USDC and the contract issues <span className="token-amount">{c.price} WJW</span> directly to {c.instructor}.</p>
           {!address ? <button className="primary" onClick={connect}>Connect wallet<ArrowRight/></button> : <>
             <button className="primary" disabled={busy || parseUnits(balances.usdc,6)<parseUnits(usdcPrice(c.price),6)}
               onClick={()=>buy('USDC')}>Pay {usdcPrice(c.price)} USDC<ArrowRight/></button>
-            <small>Available {balances.usdc} USDC · {balances.wjw} WJW</small>
+            <small>Available <span className="token-amount">{balances.usdc} USDC</span> · <span className="token-amount">{balances.wjw} WJW</span></small>
             {parseUnits(balances.wjw,18)>=parseUnits(String(c.price),18)
               ? <button className="soft" disabled={busy} onClick={()=>buy('WJW')}>Pay {c.price} WJW</button>
               : <button className="soft" disabled={busy} onClick={issue}>Mint WJW</button>}
           </>}
-          <small>Complete the course to earn 5 YD and a separate student certificate.</small>
+          <small>Complete the course to earn <span className="token-amount">5 WJW</span> and a nontransferable NFT certificate.</small>
         </>}
-        {wjw && contracts?.courseToken && <CourseLedger course={c} contracts={contracts} viewer={address}/>}
-        {!wjw && !access && <>
-          <div className="spread"><h2>{c.price} YD</h2>{address && <small>Balance {balance} YD</small>}</div>
-          {!address ? <button className="primary" onClick={connect}>Connect wallet<ArrowRight/></button> :
-            Number(balance) < c.price ? <button className="primary" disabled={busy} onClick={swap}><ArrowLeftRight/>Swap for YD</button> :
-            <button className="primary" disabled={busy} onClick={()=>buy('YD')}>Buy for {c.price} YD<ArrowRight/></button>}
-          <small>Finish all lessons to earn 5 YD and a nontransferable NFT certificate.</small><hr/>
-        </>}
-        <div className="spread"><h3>{owner?'Instructor preview':'Course outline'}</h3><span>{c.enrolled ? c.completed.length+' / ':''}{c.lessons.length} lessons</span></div>
+        {contracts?.courseToken && <CourseLedger course={c} contracts={contracts} viewer={address}/>}
+        <div className="spread"><h3>{owner?'Instructor preview':'Course outline'}</h3><span>{c.enrolled ? c.completed.length+' / ':''}{c.lessons.length} {c.lessons.length===1?'lesson':'lessons'}</span></div>
         {c.enrolled && <progress max={c.lessons.length} value={c.completed.length} aria-label="Lessons finished"/>}
         {c.lessons.map((l,i)=><button className="lesson" key={i} disabled={!access || busy}
           aria-current={access && index===i?'step':undefined} onClick={()=>select(i)}>

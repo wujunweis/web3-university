@@ -7,10 +7,10 @@ import type { Run } from './App'
 import { categories, levels, short, tuition } from './Catalog'
 import { usdcPrice } from './Wjw'
 
-type Draft = Pick<Course, 'id'|'metadataHash'|'price'|'currency'>
+type Draft = Pick<Course, 'id'|'metadataHash'|'price'>
 type Props = {
   address:Address, busy:boolean, run:Run,
-  publish:(id:number,price:number,hash:Hex,currency?:Course['currency'])=>Promise<Hex>,
+  publish:(id:number,price:number,hash:Hex)=>Promise<Hex>,
   done:(course:Course,hash?:Hex)=>void
 }
 const covers=['ether','code','swap','nft','lock','token','wjw'].map(name=>'/images/'+name+'.svg')
@@ -20,15 +20,13 @@ export function Studio({address,busy,run,publish,done}:Props) {
   const [cover, pick] = useState(covers[0])
   const [error, warn] = useState('')
   const [rows, setRows] = useState([0])
-  const [currency, setCurrency] = useState<'YD'|'WJW'>('YD')
   const [priceText, setPrice] = useState('20')
-  const wjw = currency==='WJW'
   async function verify(id:number,hash?:Hex) {
     const {course}=await api<{course:Course}>('/api/courses/'+id+'/publish',{})
     done(course,hash)
   }
   async function send(draft:Draft) {
-    const hash=await publish(draft.id,draft.price,draft.metadataHash,draft.currency)
+    const hash=await publish(draft.id,draft.price,draft.metadataHash)
     await verify(draft.id,hash)
   }
   function submit(e:FormEvent<HTMLFormElement>) {
@@ -41,15 +39,15 @@ export function Studio({address,busy,run,publish,done}:Props) {
     const price=Number(fields.get('price'))
     run(async()=>{
       const draft=await api<Pick<Draft,'id'|'metadataHash'>>('/api/courses',{
-        title:fields.get('title'),instructor:fields.get('instructor'),price,currency,
+        title:fields.get('title'),instructor:fields.get('instructor'),price,currency:'WJW',
         description:fields.get('description'),category:fields.get('category'),level:fields.get('level'),cover,lessons,
       })
       await drafts.refetch()
-      await send({...draft,price,currency})
+      await send({...draft,price})
     },'Saving course…')
   }
   return <div className="studio stack">
-    <div className="page-head"><h1>Teach a course</h1><p>Publish from {short(address)} to receive tuition directly. Your first publication earns 2 YD.</p></div>
+    <div className="page-head"><h1>Teach a course</h1><p>Publish from {short(address)} to receive tuition directly. Your first publication earns 2 WJW.</p></div>
     {!!drafts.data?.courses.length && <div className="box stack"><h3>Unfinished publications</h3>
       <small>Already signed? Check the transaction first. Choose Publish only if the course is missing on-chain.</small>
       {drafts.data.courses.map(d=><div className="spread draft" key={d.id}><strong>{d.title} · {tuition(d)}</strong>
@@ -59,20 +57,18 @@ export function Studio({address,busy,run,publish,done}:Props) {
     <form onSubmit={submit}><fieldset disabled={busy} className="stack">
       <div className="box stack">
         <label>Course title<input name="title" required maxLength={120} placeholder="Give your course a name"/></label>
-        <label>Instructor name<input name="instructor" required maxLength={80}/></label>
         <div className="pair">
-          <label>Tuition token<select value={currency} onChange={e=>setCurrency(e.target.value==='WJW'?'WJW':'YD')}>
-            <option value="YD">YD</option><option value="WJW">WJW</option></select></label>
-          <label>Price in {currency}<input name="price" type="number" required min={1} max={1000000}
+          <label>Instructor name<input name="instructor" required maxLength={80}/></label>
+          <label>Price in WJW<input name="price" type="number" required min={1} max={1000000}
             value={priceText} onChange={e=>setPrice(e.target.value)}/></label>
         </div>
-        {wjw && <div className="wjw-info">
+        <div className="wjw-info">
           <strong>Course NFT · {short(address)}</strong>
           <p>Mint a nontransferable course NFT to your publishing wallet.
             {Number.isSafeInteger(Number(priceText)) && Number(priceText)>0 && Number(priceText)<=1000000 &&
               <> Students can pay {usdcPrice(Number(priceText))} test USDC or {Number(priceText)} WJW. You receive {Number(priceText)} WJW either way.</>}
           </p>
-        </div>}
+        </div>
         <label>Description<textarea name="description" rows={3} required maxLength={2000}/></label>
         <div className="pair"><label>Category<select name="category">{categories.map(x=><option key={x}>{x}</option>)}</select></label>
           <label>Level<select name="level">{levels.map(x=><option key={x}>{x}</option>)}</select></label></div>
@@ -102,7 +98,7 @@ export function Studio({address,busy,run,publish,done}:Props) {
         <small>Add lesson text, a direct video link, or both. People with an external video URL can access it outside this app.</small>
       </div>)}
       <div className="spread"><button className="soft" type="button" disabled={rows.length>=50} onClick={()=>setRows([...rows,rows[rows.length-1]+1])}><Plus/>Add lesson</button>
-        <button className="primary">{wjw?'Mint course NFT':'Publish course'}<ArrowUpRight/></button></div>
+        <button className="primary">Mint course NFT<ArrowUpRight/></button></div>
       <small>The server saves the lessons. Your wallet publishes the course ID, instructor, price and content hash on University Local.</small>
     </fieldset></form>
   </div>

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { erc721Abi, getAddress, parseAbi, parseEther } from 'viem'
 import { createAuth } from './auth.mjs'
 import { ApiError, contentHash, courseData, localVideo } from './course-data.mjs'
+import { workshopId } from './seed.mjs'
 
 const university = parseAbi([
   'function courses(uint256 id) view returns (address instructor,uint256 price,bytes32 metadataHash)',
@@ -99,15 +100,13 @@ export async function createApi({ chain, dbPath, origin, seeds, mediaDir = fileU
   async function verifyCourse(course) {
     const [[instructor, price, hash], isWJW] = await Promise.all([read('courses', course.id), read('isWJW', course.id)])
     if (getAddress(instructor) !== course.address || price !== parseEther(String(course.price)) ||
-        hash !== course.metadataHash || isWJW !== (course.currency === 'WJW')) {
+        hash !== course.metadataHash || !isWJW || course.currency !== 'WJW') {
       throw new ApiError(409, 'The contract does not match this course yet. Check the publication transaction and retry.')
     }
-    if (isWJW) {
-      const owner = await chain.client.readContract({
-        address: chain.addresses.courseToken, abi: erc721Abi, functionName: 'ownerOf', args: [BigInt(course.id)],
-      })
-      if (getAddress(owner) !== course.address) throw new ApiError(409, 'The instructor does not own this course token.')
-    }
+    const owner = await chain.client.readContract({
+      address: chain.addresses.courseToken, abi: erc721Abi, functionName: 'ownerOf', args: [BigInt(course.id)],
+    })
+    if (getAddress(owner) !== course.address) throw new ApiError(409, 'The instructor does not own this course token.')
   }
 
   async function view(row, address, detail = false) {
@@ -131,7 +130,7 @@ export async function createApi({ chain, dbPath, origin, seeds, mediaDir = fileU
       const { id } = seed
       if (!Number.isSafeInteger(id) || id <= 0) throw new Error('Invalid seed ID.')
       const metadata = courseData(seed, true)
-      const instructor = seed.currency === 'WJW' ? chain.wjwInstructor : chain.instructor
+      const instructor = id === workshopId ? chain.wjwInstructor : chain.instructor
       const course = courseFrom({ id, address: getAddress(instructor), metadata })
       const existing = lookup.get(id)
       if (existing) {
@@ -139,7 +138,7 @@ export async function createApi({ chain, dbPath, origin, seeds, mediaDir = fileU
           throw new Error('Conflicting seed course ' + id)
         }
       } else {
-        await chain.publishSeed(id, parseEther(String(course.price)), course.metadataHash, seed.currency)
+        await chain.publishSeed(id, parseEther(String(course.price)), course.metadataHash)
       }
       await verifyCourse(course)
       if (!existing) insert.run(id, course.address, metadata, 1)
@@ -200,7 +199,7 @@ export async function createApi({ chain, dbPath, origin, seeds, mediaDir = fileU
       let draftId
       do { draftId = randomInt(1000000, 2 ** 47) } while (lookup.get(draftId))
       insert.run(draftId, address, metadata, 0)
-      return { id: draftId, metadataHash: contentHash(metadata) }
+      return { id: draftId, metadataHash: contentHash(metadata), currency: 'WJW' }
     }
     if (!post || !row || !route[2]) throw new ApiError(404, 'Course or endpoint not found.')
     if (route[2] === 'publish') {

@@ -121,7 +121,7 @@ main {min-height:calc(100vh - 190px);padding:32px 0 70px}
 .cardfoot {gap:15px;padding-top:16px;border-top:1px solid #ecebf3;margin-top:auto;font-size:13px;font-weight:500;color:#64667b}
 .cardfoot span,.facts span,.done {gap:6px}
 .cardfoot svg {width:16px;height:16px}
-.cardfoot strong {margin-left:auto;color:var(--brand);font-size:16px;gap:4px}
+.cardfoot strong {white-space:nowrap;margin-left:auto;color:var(--brand);font-size:16px;gap:4px}
 footer {padding:24px 0;border-top:1px solid var(--border);font-size:13px;color:var(--sub);font-weight:550}
 footer span {gap:8px}
 footer i {border-radius:50%;width:7px;height:7px;background:#13af83}
@@ -168,9 +168,9 @@ dialog::backdrop {background:#19193162;backdrop-filter:blur(4px)}
 .dialog-body p {font-size:15px}
 .dialog-body .primary,.dialog-body .soft {min-height:50px}
 .values {display:flex;flex-wrap:wrap;gap:10px}
-.values b {flex:1 1 auto;border-radius:12px;background:var(--soft);color:#513aba;padding:14px}
+.values b {white-space:nowrap;flex:1 1 auto;border-radius:12px;background:var(--soft);color:#513aba;padding:14px}
 .values b:last-child {background:#f3f4fa;color:#4b486d}
-.values b:nth-child(3) {background:#e4f7f4;color:#10695e}
+.values b:first-child {background:#e4f7f4;color:#10695e}
 .transfer,.payment-summary .spread {flex-wrap:wrap;gap:4px 10px}
 .transfer strong,.payment-summary b {margin-left:auto;text-align:right}
 .swap-field {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;background:#f5f4fc;padding:18px;border-radius:16px;color:var(--sub)}
@@ -186,8 +186,6 @@ dialog::backdrop {background:#19193162;backdrop-filter:blur(4px)}
 .reverse:hover:enabled {background:#4931c9}
 .dialog-body .swap-rate {font-size:14px}
 .swap-rate strong {display:block;color:var(--ink);margin-bottom:3px}
-.pool-reserves {display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;font-variant-numeric:tabular-nums}
-.pool-reserves span:first-child {font-weight:600}
 .wjw-feature {display:flex;justify-content:flex-start;text-align:left;width:100%;gap:14px;padding:16px 20px;
   margin-bottom:24px;border:1px solid #b5e4dc;border-radius:16px;color:#103f48;
   background:radial-gradient(ellipse at 74% 150%,#9ce5d9,transparent 64%),linear-gradient(125deg,#f3fffb,#d1f3fc)}
@@ -201,6 +199,7 @@ dialog::backdrop {background:#19193162;backdrop-filter:blur(4px)}
 .wjw-info {background:#effaf8;border:1px solid #d1ede6;color:#13534d;padding:15px;border-radius:14px}
 .wjw-info strong {display:flex;align-items:center;gap:7px}
 .wjw-info .payee {display:block}
+.spread.tuition {flex-wrap:wrap;gap:6px 12px}
 .token-amount {white-space:nowrap;flex:none}
 .wjw-info small,.wjw-info p,.wjw-info summary {color:#396461}
 .wjw-info p,.dialog-body .wjw-info p {font-size:14px}
@@ -328,19 +327,22 @@ main>[role=alert] {position:sticky;top:15px;z-index:2;margin-bottom:20px;border:
   .swap-field.wide b {grid-area:1/2}
   .swap-field.wide :is(input,strong) {grid-column:1/-1;letter-spacing:-.035em}
   .swap-field b {font-size:15px;min-width:64px;padding:6px 9px}
-  .pool-reserves span:first-child {flex-basis:100%}
   .values b {font-size:14px;padding:11px}
   .transfer {font-size:14px}
+}
+@media(max-width:390px) {
+  .top {column-gap:4px}
+  .wallet svg {display:none}
+  .brand {font-size:16px}
 }
 @media(max-width:360px) {
   .dialog-body {padding:18px}
   .dialog-body h2 {font-size:20px}
-  .wallet svg {display:none}
+  .brand img {width:23px}
   nav button {font-size:9px;padding:0 2px}
   .collection {padding:9px}
   .collection b {font-size:13px}
-  .brand {font-size:16px}
-  .wallet {font-size:12px}
+  .wallet {font-size:12px;padding:0 7px}
   .cardfoot {font-size:12px}
 }
 @media(prefers-reduced-motion:reduce) {

@@ -43,9 +43,6 @@ export function WalletProvider({ children }: PropsWithChildren) {
 }
 
 const abi = parseAbi([
-  'function buyYD(uint256 usdcAmount)',
-  'function sellYD(uint256 ydAmount)',
-  'function publish(uint256 id, uint256 price, bytes32 metadataHash)',
   'function publishWJW(uint256 id, uint256 price, bytes32 metadataHash)',
   'function isWJW(uint256 id) view returns (bool)',
   'function mintWJW(uint256 usdcAmount)',
@@ -54,13 +51,12 @@ const abi = parseAbi([
   'function buy(uint256 id)',
   'function buyWithUSDC(uint256 id)',
 ])
-export type Addresses = Record<'usdc' | 'yd' | 'pool' | 'university' | 'certificate', Address>
-  & Partial<Record<'wjw' | 'courseToken', Address>>
+export type Addresses = Record<'university' | 'usdc' | 'wjw' | 'certificate' | 'courseToken', Address>
 // 1 test USDC (6 decimals) backs 10 WJW (18 decimals).
 export const WJW_PER_USDC_UNIT = 10n ** 13n
 type Signer = WalletClient<Transport, typeof chain, Account>
 type Session = { signer: Signer; addresses: Addresses }
-const empty = { yd: '0', wjw: '0', usdc: '0', eth: '0' }
+const empty = { wjw: '0', usdc: '0', eth: '0' }
 const me = () => api<{ address: Address | null }>('/api/me')
 const logout = () => api<void>('/api/logout', {})
 const wrongNode = `Select University Local in MetaMask (chain 1337, ${rpc.href}).`
@@ -123,30 +119,21 @@ async function readBalances({ signer, addresses }: Session) {
   const token = (contract: Address) => node.readContract({
     address: contract, abi: erc20Abi, functionName: 'balanceOf', args: [address],
   })
-  const [yd, wjw, usdc, eth] = await Promise.all([
-    token(addresses.yd), addresses.wjw ? token(addresses.wjw) : 0n, token(addresses.usdc), node.getBalance({ address }),
+  const [wjw, usdc, eth] = await Promise.all([
+    token(addresses.wjw), token(addresses.usdc), node.getBalance({ address }),
   ])
-  return { yd: formatUnits(yd, 18), wjw: formatUnits(wjw, 18), usdc: formatUnits(usdc, 6), eth: formatUnits(eth, 18) }
-}
-
-export async function poolReserves({usdc, yd, pool}: Addresses) {
-  const balance = (address: Address) => node.readContract({
-    address, abi: erc20Abi, functionName: 'balanceOf', args: [pool],
-  })
-  const [cash, tokens] = await Promise.all([balance(usdc),balance(yd)])
-  return { usdc: formatUnits(cash, 6), yd: formatUnits(tokens, 18) }
+  return { wjw: formatUnits(wjw, 18), usdc: formatUnits(usdc, 6), eth: formatUnits(eth, 18) }
 }
 
 // Reading from genesis is inexpensive on the dedicated, short-lived classroom chain.
 export async function recentTransfers(contracts: Addresses, holder: Address) {
-  const transactions = await Promise.all((['yd','usdc','wjw'] as const).flatMap(token =>
+  const transactions = await Promise.all((['wjw','usdc'] as const).flatMap(token =>
     (['from','to'] as const).map(async direction => {
-      if (!contracts[token]) return []
       const logs = await node.getContractEvents({
         address: contracts[token], abi: erc20Abi, eventName: 'Transfer', strict: true,
         args: { [direction]: holder }, fromBlock: 0n, toBlock: 'latest',
       })
-      return logs.map(log => ({
+      return logs.filter(log => !isAddressEqual(log.args.from, log.args.to)).map(log => ({
         block: Number(log.blockNumber), index: log.logIndex, hash: log.transactionHash,
         amount: (direction === 'to' ? '+' : '−') + formatUnits(log.args.value, token === 'usdc' ? 6 : 18)
           + ' ' + token.toUpperCase(),
@@ -343,7 +330,7 @@ export function useWallet() {
           node.readContract({ ...contract, functionName: 'balanceOf', args: [account] }),
           node.readContract({ ...contract, functionName: 'allowance', args: [account, to] }),
         ])
-        const symbol = token === addresses.yd ? 'YD' : token === addresses.wjw ? 'WJW' : 'USDC'
+        const symbol = token === addresses.wjw ? 'WJW' : 'USDC'
         if (balance < amount) throw new Error(`Insufficient ${symbol} balance.`)
         if (allowance < amount) {
           await send(token, encodeFunctionData({
@@ -360,19 +347,8 @@ export function useWallet() {
   return {
     address: wallet?.address, demo: wallet?.demo ?? false, balances, busy: ending ? 'Disconnecting…' : busy,
     connect: login, disconnect: signOut, refresh, needsPermission,
-    swap(direction: 'buy' | 'sell', value: string) {
-      const buying = direction === 'buy'
-      return transact(buying ? 'Buying YD…' : 'Selling YD…', async ({ pool, usdc, yd }) => {
-        const amount = swapUnits(direction, value)
-        return {
-          to: pool, payment: { token: buying ? usdc : yd, amount },
-          data: encodeFunctionData({ abi, functionName: buying ? 'buyYD' : 'sellYD', args: [amount] }),
-        }
-      })
-    },
     mintWJW(amount: string) {
-      return transact('Minting WJW…', async ({ university, usdc, wjw }) => {
-        if (!wjw) throw new Error('This campus does not support WJW.')
+      return transact('Minting WJW…', async ({ university, usdc }) => {
         const units = swapUnits('buy', amount)
         return {
           to: university, payment: { token: usdc, amount: units },
@@ -381,35 +357,33 @@ export function useWallet() {
       })
     },
     redeemWJW(amount: string) {
-      return transact('Redeeming WJW…', async ({ university, wjw }) => {
-        if (!wjw) throw new Error('This campus does not support WJW.')
+      return transact('Redeeming WJW…', async ({ university }) => {
         return {
           to: university,
           data: encodeFunctionData({ abi, functionName: 'redeemWJW', args: [swapUnits('sell', amount)] }),
         }
       })
     },
-    publish(id: number, price: number, hash: Hex, currency: 'YD' | 'WJW' = 'YD') {
-      return transact(currency === 'WJW' ? 'Minting course…' : 'Publishing course…', async ({ university, wjw }) => {
-        if (currency === 'WJW' && !wjw) throw new Error('This campus does not support WJW.')
+    publish(id: number, price: number, hash: Hex) {
+      return transact('Minting course…', async ({ university }) => {
         return {
           to: university, data: encodeFunctionData({
-            abi, functionName: currency === 'WJW' ? 'publishWJW' : 'publish',
+            abi, functionName: 'publishWJW',
             args: [BigInt(id), parseUnits(String(price), 18), hash],
           }),
         }
       })
     },
-    buy(id: number, price: number, currency: 'YD' | 'WJW' | 'USDC' = 'YD') {
-      return transact('Enrolling…', async ({ university, yd, wjw, usdc }) => {
+    buy(id: number, price: number, currency: 'WJW' | 'USDC') {
+      return transact('Enrolling…', async ({ university, wjw, usdc }) => {
         const args = [BigInt(id)] as const
         const [[, amount], isWJW] = await Promise.all([
           node.readContract({ address: university, abi, functionName: 'courses', args }),
-          wjw ? node.readContract({ address: university, abi, functionName: 'isWJW', args }) : false,
+          node.readContract({ address: university, abi, functionName: 'isWJW', args }),
         ])
         if (!amount || amount !== parseUnits(String(price), 18)) throw new Error('Refresh the course price.')
-        const token = currency === 'WJW' ? wjw : currency === 'USDC' ? usdc : yd
-        if (!token || isWJW !== (currency === 'USDC' || currency === 'WJW')) throw new Error('Refresh the course currency.')
+        if (!isWJW) throw new Error('Refresh the course currency.')
+        const token = currency === 'USDC' ? usdc : wjw
         if (currency === 'USDC' && amount % WJW_PER_USDC_UNIT !== 0n) throw new Error('The price cannot be paid exactly in USDC.')
         return {
           to: university, payment: { token, amount: currency === 'USDC' ? amount / WJW_PER_USDC_UNIT : amount },

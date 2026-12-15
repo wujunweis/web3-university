@@ -9,7 +9,12 @@ import { WJW_PER_USDC_UNIT, type Addresses } from './wallet'
 export type CampusContracts = Required<Addresses>
 
 // Whole-token tuition amounts convert to six-decimal test USDC at 10 WJW per USDC.
-export const usdcPrice = (price:number) => formatUnits(BigInt(price) * 10n**18n / WJW_PER_USDC_UNIT, 6)
+export function usdcPrice(price:number, balance=0n) {
+  const tuition = BigInt(price) * 10n**18n
+  // Suggest the missing WJW, rounding up to the smallest test USDC unit.
+  const amount = balance < tuition ? tuition - balance : tuition
+  return formatUnits((amount + WJW_PER_USDC_UNIT - 1n) / WJW_PER_USDC_UNIT, 6)
+}
 
 const events = parseAbi([
   'event Published(uint256 indexed id,address indexed instructor,uint256 price,bytes32 metadataHash)',

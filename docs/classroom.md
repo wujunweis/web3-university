@@ -11,6 +11,8 @@ Choose **Classroom** in the university navigation. The hall is open to guests. E
 | Find a course | At a glowing guide kiosk, press X to focus the search field. |
 | Change view | Use Angle view, Overview and the zoom controls. Reset returns to the entrance. Full window hides the navigation. Press Escape or use the restore control to exit. |
 | Visit a recorded viewpoint | Choose a destination in Jump to. Changing locations also restores the follow camera. |
+| See the spray effects | Choose **Jump to → Art wall** for the WJW lettering and courtyard fountain. A moving can paints the letters. Water follows arcs into the five basins and forms ripples on impact. |
+| Pause motion | Use the upper-right pause button. The initial setting respects reduced motion. Walking and opening lessons remain available while paused. |
 | Continue without WebGL 2 | The rendered map and ordinary course list stay available. Retry 3D requests a new context. |
 
 ### How the recording informed the layout
@@ -31,7 +33,7 @@ The camera pans between overlapping landmarks. In frame 7634 the large fountain 
 
 ### Work with the model
 
-Open [StudyHall.blend](../models/StudyHall.blend) in Blender. The seven collections contain the maple floor, exits, furniture, guide panels, courtyard, gardens and four cameras. Each fixture is an editable mesh colored per vertex. The browser adds the walking student and name tag. The project includes the final GLB, so the web app can run without Blender.
+Open [StudyHall.blend](../models/StudyHall.blend) in Blender. The seven collections contain the maple floor, exits, furniture, guide panels, courtyard, gardens and four cameras. Each fixture is an editable mesh colored per vertex. The browser adds the rigged student, two local guides, library shelves, water and spray effects. Guides nod when a visitor approaches. The project includes the final GLB, so the web app can run without Blender.
 
 The [generator](../models/classroom.py) is the reproducible source. From the project directory run the following in a new background Blender process. This regenerates the model and its previews. Save manual Blender edits under another name first.
 
@@ -39,15 +41,26 @@ The [generator](../models/classroom.py) is the reproducible source. From the pro
 blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python models/classroom.py
 ```
 
-For a standard macOS installation use `/Applications/Blender.app/Contents/MacOS/Blender` in place of `blender`. The generator was tested on Blender 5.3 beta. It uses no downloaded models, texture packs or video pixels. The source video and the private frame gallery are external to the app.
+For a standard macOS installation use `/Applications/Blender.app/Contents/MacOS/Blender` in place of `blender`. The generator was tested on Blender 5.3 beta. The base room uses no downloaded assets. The separate character and furniture models are credited below. The source video and the private frame gallery are external to the app.
 
-- [classroom.glb](../public/models/classroom.glb) contains 42 meshes and 41,654 triangles in 1,591,900 bytes. Three.js reads the vertex colors into an unlit material. Re-export manual edits with Y up and active vertex colors.
+- [classroom.glb](../public/models/classroom.glb) contains the room geometry. Three.js reads the vertex colors into an unlit material. Re-export manual edits with Y up and active vertex colors.
 - [room-map.json](../src/room-map.json) contains the floor rectangles, furniture bounds and 20 interaction areas. Moving a table in Blender alone will leave its collision position unchanged. Update the generator coordinates or the map too.
-- [roomScene.ts](../src/roomScene.ts) renders on movement and view changes, caps pixel ratio and disposes the renderer on exit. [roomWalk.ts](../src/roomWalk.ts) computes walkable routes. A [flat render](../public/images/room.webp) is available for devices without WebGL.
+- [roomScene.ts](../src/roomScene.ts) caps pixel ratio, slows idle rendering, pauses when the tab is hidden and releases resources on exit. The simple block avatar remains available if the student model fails to load. [roomWalk.ts](../src/roomWalk.ts) computes walkable routes. A [flat render](../public/images/room.webp) is available for devices without WebGL.
 - [CourseGraph.tsx](../src/CourseGraph.tsx) projects a second, independent Three.js view into HTML buttons and SVG lines. Relationships come from the published course catalog. The links describe course contents and do not assert prerequisites.
+
+### Additional models
+
+The [Mini Characters](https://kenney.nl/assets/mini-characters) and [Furniture Kit](https://kenney.nl/assets/furniture-kit) by Kenney are released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The source files come from a [pinned community mirror](https://github.com/Hidencod/tge-assets/tree/910146fb1a9e598f9eafd3bf0fa6ef8294d5f693/packs). All browser assets are bundled locally.
+
+- The three `character-*.glb` files in [public/models](../public/models/) come from `mini-characters`. [roomCast.ts](../src/roomCast.ts) blends idle, running and greeting clips. These guides are local characters.
+- [library.py](../models/library.py) assembles the open bookcase, books, floor lamps and plants into one vertex-colored mesh. To rebuild `library.glb`, put `bookcaseopen.glb`, `books.glb`, `lamproundfloor.glb` and `pottedplant.glb` from the mirror’s `furniture-kit` directory into a folder and supply that folder to Blender.
+
+```sh
+blender --background --factory-startup --disable-autoexec --python-exit-code 1 --python models/library.py -- /path/to/furniture-kit
+```
 
 ### Check a transaction
 
 Open **Wallet** after a demo purchase. Select the **Course enrollment** row to inspect its course ID, transaction hash, block, sender, receiving contract and gas fee. The dashboard groups ERC-20 transfers and university events by transaction hash. A swap has two token changes and one receipt. Allowance-only transactions are outside the token activity list.
 
-The chart begins with the reconstructed opening balance, then plots one point per matching transaction in the selected window. Points are equally spaced by transaction order. The displayed token value equals test USDC plus YD divided by 10. Test ETH pays network fees and is displayed separately. Wallet activity queries the local deployment from its first block on demand. A long-lived chain would need paginated logs and an event index.
+The chart begins with the reconstructed opening balance, then plots one point per matching transaction in the selected window. Points are equally spaced by transaction order. The displayed token value equals test USDC plus WJW divided by 10. Test ETH pays network fees and is displayed separately. Wallet activity queries the local deployment from its first block on demand. A long-lived chain would need paginated logs and an event index.

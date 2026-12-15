@@ -104,6 +104,9 @@
   .room-me {display:none}
 }
 
+.room-motion {position:absolute;top:12px;right:12px;width:35px;height:35px;background:#1b2036ed;color:white}
+.room-motion:hover {background:#445073}
+.room-motion svg {width:16px;height:16px}
 .room-places {display:flex;align-items:center;gap:6px;position:absolute;top:12px;left:12px;background:#1b2036ed;color:white;padding:0 10px;border-radius:10px}
 .room-places svg {width:15px;height:15px}
 .room-places select {font-size:12px;font-weight:600;min-height:35px;max-width:84px;border:0;background:none}
@@ -123,6 +126,7 @@ main.wrap:has(> .room[data-expanded=true]) {width:100%;padding:0;background:#1d2
   .room-me {display:none}
   .room-tools {margin:0}
   .room-bar {justify-content:space-evenly;gap:4px}
+  .room-motion {right:8px;top:8px}
   .room-places {left:8px;top:8px}
   .room-expand {width:35px;height:35px}
 }

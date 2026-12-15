@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, BookOpen, Box, ChevronRight, Crosshair, LoaderCircle, Map, Maximize2, Minimize2, MapPin, Minus, Plus, Search, X } from 'lucide-react'
+import { ArrowUpRight, BookOpen, Box, ChevronRight, Crosshair, LoaderCircle, Map, Maximize2, Minimize2, MapPin, Minus, Pause, Play, Plus, Search, X } from 'lucide-react'
 import type { Course } from './api'
 import { Cover, short, tuition } from './Catalog'
 import { defaultView, mountRoom, type Controls, type View } from './roomScene'
@@ -14,6 +14,7 @@ const places = {
   'West lounge':{x:-23.5,z:22.2},
   'Fountain':{x:-10.1,z:7.9},
   'South garden':{x:1.3,z:23},
+  'Art wall':{x:0,z:3.75},
 }
 
 function Portrait() {
@@ -31,6 +32,7 @@ export default function Classroom({courses,open,address}:Props) {
   const [state,setState] = useState<'loading'|'ready'|'fallback'>('loading')
   const [view,setView] = useState(defaultView)
   const [expanded,expand] = useState(false)
+  const [motion,setMotion] = useState(()=>!matchMedia('(prefers-reduced-motion: reduce)').matches)
   const [zone,setZone] = useState(-1)
   const controls = useRef<Controls|null>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -60,6 +62,14 @@ export default function Classroom({courses,open,address}:Props) {
       controls.current = null
     }
   },[fallback])
+
+  useEffect(()=>{
+    const preference = matchMedia('(prefers-reduced-motion: reduce)')
+    const changed = ()=>setMotion(!preference.matches)
+    preference.addEventListener('change',changed)
+    return ()=>preference.removeEventListener('change',changed)
+  },[])
+  useEffect(()=>{ controls.current?.setMotion(motion) },[motion,ready])
 
   useEffect(()=>{
     if (!expanded) return
@@ -100,10 +110,15 @@ export default function Classroom({courses,open,address}:Props) {
           </button> : <span>Click to walk <b>·</b> WASD or arrow keys</span>}
         </div>}
       </>}
+      {ready && <button className="room-motion" onClick={()=>setMotion(!motion)}
+        title={motion?'Pause animations':'Play animations'} aria-label={motion?'Pause animations':'Play animations'}>
+        {motion?<Pause/>:<Play/>}
+      </button>}
       {ready && <label className="room-places"><MapPin/>
         <select aria-label="Jump to a classroom location" value="" onChange={event=>{
-          controls.current?.reset(places[event.target.value as keyof typeof places])
-          change(defaultView)
+          const wall = event.target.value==='Art wall'
+          controls.current?.reset(places[event.target.value as keyof typeof places],wall)
+          change(wall ? {angled:true,overview:false,zoom:2} : defaultView)
           canvas.current?.focus({preventScroll:true})
         }}>
           <option value="" disabled>Jump to</option>

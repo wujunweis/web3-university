@@ -27,14 +27,6 @@ contract MockUSDC is ERC20, UniversityIssued {
     }
 }
 
-contract YDToken is ERC20, UniversityIssued {
-    constructor() ERC20("University YD", "YD") {}
-
-    function mint(address account, uint256 amount) external onlyIssuer {
-        _mint(account, amount);
-    }
-}
-
 contract WJWToken is ERC20, UniversityIssued {
     constructor() ERC20("University WJW", "WJW") {}
 
