@@ -46,7 +46,8 @@ For a standard macOS installation use `/Applications/Blender.app/Contents/MacOS/
 - [classroom.glb](../public/models/classroom.glb) contains the room geometry. Three.js reads the vertex colors into an unlit material. Re-export manual edits with Y up and active vertex colors.
 - [room-map.json](../src/room-map.json) contains the floor rectangles, furniture bounds and 20 interaction areas. Moving a table in Blender alone will leave its collision position unchanged. Update the generator coordinates or the map too.
 - [roomScene.ts](../src/roomScene.ts) caps pixel ratio, slows idle rendering, pauses when the tab is hidden and releases resources on exit. The simple block avatar remains available if the student model fails to load. [roomWalk.ts](../src/roomWalk.ts) computes walkable routes. A [flat render](../public/images/room.webp) is available for devices without WebGL.
-- [CourseGraph.tsx](../src/CourseGraph.tsx) projects a second, independent Three.js view into HTML buttons and SVG lines. Relationships come from the published course catalog. The links describe course contents and do not assert prerequisites.
+- [CourseGraph.tsx](../src/CourseGraph.tsx) shows subjects, courses and lessons from the published catalog. Drag or use the arrow keys to rotate. Pick a planet to see the course, or choose **Course list** to find a title when the view is crowded. Lines show course contents and do not imply prerequisites.
+- [GraphParticles.tsx](../src/GraphParticles.tsx) draws the star field and moving lights along those links. The pause control stops the effects, and reduced motion starts them paused. The [layout](../src/graphLayout.ts), labels, search and course links work without WebGL.
 
 ### Additional models
 
