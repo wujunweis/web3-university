@@ -1,0 +1,39 @@
+{
+  "name": "web3-university",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/start.mjs",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test test/*.test.mjs",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "5.3.1",
+    "@openzeppelin/contracts": "5.4.0",
+    "@tanstack/react-query": "5.108.7",
+    "lucide-react": "1.91.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.180.0",
+    "viem": "2.58.13",
+    "wagmi": "3.7.12"
+  },
+  "devDependencies": {
+    "@foundry-rs/anvil": "1.7.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "^24.10.0",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@types/three": "0.180.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "solc": "0.8.30",
+    "typescript": "6.0.3",
+    "vite": "8.4.2"
+  },
+  "engines": {
+    "node": ">=22.19.0"
+  }
+}

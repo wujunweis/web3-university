@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 226" fill="none">
+  <defs>
+    <radialGradient id="sky" cx="0.33" cy=".15" r=".86">
+      <stop stop-color="#38cbb8"/><stop offset="1" stop-color="#076478"/>
+    </radialGradient>
+    <linearGradient id="coin" x1=".35" y1="0" x2=".9" y2="1">
+      <stop stop-color="#fff3c5"/><stop offset=".42" stop-color="#ffd168"/><stop offset="1" stop-color="#ed8724"/>
+    </linearGradient>
+    <linearGradient id="face" x2=".65" y2="1">
+      <stop stop-color="#2ed1b7"/><stop offset="1" stop-color="#004958"/>
+    </linearGradient>
+    <linearGradient id="sheet" x2="1" y2=".6">
+      <stop stop-color="#effffe"/><stop offset="1" stop-color="#abc8fb"/>
+    </linearGradient>
+    <path id="star" d="M0 -9Q1 0 9 0Q1 1 0 9Q-1 1 -9 0Q-1 -1 0 -9" fill="#fcf5d4"/>
+    <pattern id="lines" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" stroke="#fff" stroke-opacity=".1"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0H480V226H0Z"/>
+  <path fill="url(#lines)" d="M0 0H480V226H0Z"/>
+  <g stroke="#a3f6d7" opacity=".45" transform="rotate(-16 240 113)">
+    <ellipse cx="240" cy="113" rx="226" ry="59"/><ellipse cx="240" cy="113" rx="195" ry="49"/>
+  </g>
+  <ellipse cx="246" cy="184" rx="102" ry="11" fill="#0b4b5c" opacity=".32"/>
+  <g transform="rotate(-12 195 115)">
+    <rect x="133" y="60" width="167" height="112" rx="13" fill="#5e9ec5"/>
+    <rect x="133" y="53" width="167" height="112" rx="13" fill="url(#sheet)"/>
+    <rect x="142" y="62" width="149" height="94" rx="8" stroke="#64a9c9" stroke-width="2"/>
+    <path d="M156 81H247M156 124H215M156 136H185" stroke="#83b4d1" stroke-width="5" stroke-linecap="round"/>
+    <path d="M156 103H227" stroke="#2c7194" stroke-width="11" stroke-linecap="round"/>
+    <path d="M199 152L216 146L225 180L214 176L208 184Z" fill="#fb7d4d"/>
+    <circle cx="206" cy="149" r="13" fill="url(#coin)" stroke="#ffe7a4" stroke-width="3"/>
+  </g>
+  <g transform="rotate(14 288 114)">
+    <circle cx="294" cy="116" r="65" fill="#bf6d22"/>
+    <circle cx="287" cy="111" r="65" fill="url(#coin)" stroke="#fff2b7" stroke-width="2"/>
+    <circle cx="287" cy="111" r="54" fill="url(#face)" stroke="#ac661e" stroke-width="2"/>
+    <circle cx="287" cy="111" r="49" stroke="#fff0bd" stroke-opacity=".5"/>
+    <path d="M254 90L269 132L287 94L305 132L320 90" stroke="#044259" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M254 87L269 129L287 91L305 129L320 87" stroke="url(#coin)" stroke-width="12" stroke-linejoin="round" stroke-linecap="round"/>
+  </g>
+  <use href="#star" x="102" y="130"/><use href="#star" x="357" y="53"/><use href="#star" x="178" y="40"/>
+  <use href="#star" x="390" y="126"/><use href="#star" x="337" y="182"/>
+</svg>
